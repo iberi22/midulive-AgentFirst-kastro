@@ -82,7 +82,9 @@ pub fn try_run(args: &[String]) -> Option<i32> {
             let err = AgentResponse::err(
                 EXIT_USAGE,
                 "unknown_flag",
-                format!("Opción desconocida '{first}'. Usa `kastro --help` o `kastro schema --json`."),
+                format!(
+                    "Opción desconocida '{first}'. Usa `kastro --help` o `kastro schema --json`."
+                ),
                 None,
             );
             emit(&err, json_mode);
@@ -176,7 +178,9 @@ fn parse_bool(s: &str) -> Result<bool, AgentResponse> {
     match s.to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" | "on" => Ok(true),
         "false" | "0" | "no" | "off" => Ok(false),
-        _ => Err(usage(format!("Valor booleano inválido '{s}' (usa true|false)."))),
+        _ => Err(usage(format!(
+            "Valor booleano inválido '{s}' (usa true|false)."
+        ))),
     }
 }
 
@@ -199,7 +203,11 @@ fn parse_hex(s: &str, flag: &str) -> Result<u32, AgentResponse> {
     let trimmed = s.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16)
         .map(|n| n & 0x00FF_FFFF)
-        .map_err(|_| usage(format!("Color hexadecimal inválido para {flag}: '{s}' (ej. #FFFFFF).")))
+        .map_err(|_| {
+            usage(format!(
+                "Color hexadecimal inválido para {flag}: '{s}' (ej. #FFFFFF)."
+            ))
+        })
 }
 
 fn parse_canvas(s: &str) -> Result<CanvasArg, AgentResponse> {
@@ -215,7 +223,9 @@ fn parse_mask(s: &str) -> Result<Mask, AgentResponse> {
         "none" | "rect" | "rectangle" => Ok(Mask::None),
         "rounded" => Ok(Mask::Rounded),
         "circle" => Ok(Mask::Circle),
-        _ => Err(usage(format!("Máscara inválida '{s}' (usa none|rounded|circle)."))),
+        _ => Err(usage(format!(
+            "Máscara inválida '{s}' (usa none|rounded|circle)."
+        ))),
     }
 }
 
@@ -398,15 +408,11 @@ fn parse_scene(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             Ok(AgentRequest::SceneRename { scene, name })
         }
         Some("duplicate") => {
-            let scene = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro scene duplicate <id|name> [new-name] [--activate]`."))?;
+            let scene = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro scene duplicate <id|name> [new-name] [--activate]`.")
+            })?;
             let activate = args[2..].iter().any(|a| a == "--activate");
-            let name = args[2..]
-                .iter()
-                .find(|a| !a.starts_with('-'))
-                .cloned();
+            let name = args[2..].iter().find(|a| !a.starts_with('-')).cloned();
             Ok(AgentRequest::SceneDuplicate {
                 scene,
                 name,
@@ -475,76 +481,148 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
                     "--scene" => scene = Some(next_val(args, &mut i, flag)?.to_string()),
                     "--name" => name = Some(next_val(args, &mut i, flag)?.to_string()),
                     "--text" => {
-                        params.insert("text".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "text".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--size" => {
-                        params.insert("size".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "size".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--rgb" => {
-                        params.insert("rgb".into(), json!(parse_hex(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "rgb".into(),
+                            json!(parse_hex(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--url" => {
-                        params.insert("url".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "url".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--css" => {
-                        params.insert("css".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "css".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--width" | "--browser-width" => {
-                        params.insert("browser_width".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "browser_width".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--height" | "--browser-height" => {
-                        params.insert("browser_height".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "browser_height".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--fps" => {
-                        params.insert("fps".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "fps".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--adaptive-fps" => {
-                        params.insert("adaptive_fps".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "adaptive_fps".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--path" => {
-                        params.insert("path".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "path".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--looping" => {
-                        params.insert("looping".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "looping".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--muted" => {
-                        params.insert("muted".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "muted".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--device-id" => {
-                        params.insert("device_id".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "device_id".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--display-id" => {
-                        params.insert("display_id".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "display_id".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--show-cursor" => {
-                        params.insert("show_cursor".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "show_cursor".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--window-id" => {
-                        params.insert("window_id".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "window_id".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--title" => {
-                        params.insert("title".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "title".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--duration-secs" => {
-                        params.insert("duration_secs".into(), json!(parse_u64(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "duration_secs".into(),
+                            json!(parse_u64(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--x" => {
-                        params.insert("x".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "x".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--y" => {
-                        params.insert("y".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "y".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--w" => {
-                        params.insert("w".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "w".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--h" => {
-                        params.insert("h".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "h".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--visible" => {
-                        params.insert("visible".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "visible".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--opacity" => {
-                        params.insert("opacity".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "opacity".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     other => return Err(usage(format!("Flag desconocido: '{other}'."))),
                 }
@@ -574,14 +652,12 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             Ok(AgentRequest::SourceRemove { scene, source })
         }
         "rename" => {
-            let source = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source rename <id|name> <new-name> [--scene S]`."))?;
-            let name = args
-                .get(2)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source rename <id|name> <new-name> [--scene S]`."))?;
+            let source = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro source rename <id|name> <new-name> [--scene S]`.")
+            })?;
+            let name = args.get(2).cloned().ok_or_else(|| {
+                usage("Usa `kastro source rename <id|name> <new-name> [--scene S]`.")
+            })?;
             let mut scene = None;
             let mut i = 3;
             while i < args.len() {
@@ -598,10 +674,9 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             })
         }
         "reorder" => {
-            let source = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source reorder <id|name> (--index N|--front|--back|--onto S)`."))?;
+            let source = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro source reorder <id|name> (--index N|--front|--back|--onto S)`.")
+            })?;
             let mut scene = None;
             let mut index = None;
             let mut to_front = false;
@@ -612,7 +687,9 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
                 match args[i].as_str() {
                     "--scene" => scene = Some(next_val(args, &mut i, "--scene")?.to_string()),
                     "--index" => {
-                        index = Some(parse_u32(next_val(args, &mut i, "--index")?, "--index")? as usize);
+                        index = Some(
+                            parse_u32(next_val(args, &mut i, "--index")?, "--index")? as usize
+                        );
                     }
                     "--front" => to_front = true,
                     "--back" => to_back = true,
@@ -631,10 +708,9 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             })
         }
         "transform" => {
-            let source = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source transform <id|name> [--x F --y F --w F --h F ...]`."))?;
+            let source = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro source transform <id|name> [--x F --y F --w F --h F ...]`.")
+            })?;
             let mut scene = None;
             let mut canvas = CanvasArg::Main;
             let mut x = None;
@@ -716,10 +792,9 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             })
         }
         "effects" => {
-            let source = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source effects <id|name> [--mask ... --shadow ... --reset]`."))?;
+            let source = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro source effects <id|name> [--mask ... --shadow ... --reset]`.")
+            })?;
             let mut scene = None;
             let mut mask = None;
             let mut radius = None;
@@ -780,67 +855,130 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
                 match flag {
                     "--scene" => scene = Some(next_val(args, &mut i, flag)?.to_string()),
                     "--text" => {
-                        params.insert("text".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "text".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--size" => {
-                        params.insert("size".into(), json!(parse_f32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "size".into(),
+                            json!(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--rgb" => {
-                        params.insert("rgb".into(), json!(parse_hex(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "rgb".into(),
+                            json!(parse_hex(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--url" => {
-                        params.insert("url".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "url".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--css" => {
-                        params.insert("css".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "css".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--browser-width" | "--width" => {
-                        params.insert("browser_width".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "browser_width".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--browser-height" | "--height" => {
-                        params.insert("browser_height".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "browser_height".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--fps" => {
-                        params.insert("fps".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "fps".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--adaptive-fps" => {
-                        params.insert("adaptive_fps".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "adaptive_fps".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--path" => {
-                        params.insert("path".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "path".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--looping" => {
-                        params.insert("looping".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "looping".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--muted" => {
-                        params.insert("muted".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "muted".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--device-id" => {
-                        params.insert("device_id".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "device_id".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--display-id" => {
-                        params.insert("display_id".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "display_id".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--show-cursor" => {
-                        params.insert("show_cursor".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "show_cursor".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--window-id" => {
-                        params.insert("window_id".into(), json!(parse_u32(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "window_id".into(),
+                            json!(parse_u32(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--title" => {
-                        params.insert("title".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "title".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--duration-secs" => {
-                        params.insert("duration_secs".into(), json!(parse_u64(next_val(args, &mut i, flag)?, flag)?));
+                        params.insert(
+                            "duration_secs".into(),
+                            json!(parse_u64(next_val(args, &mut i, flag)?, flag)?),
+                        );
                     }
                     "--countdown" => {
-                        params.insert("countdown".into(), Value::String(next_val(args, &mut i, flag)?.into()));
+                        params.insert(
+                            "countdown".into(),
+                            Value::String(next_val(args, &mut i, flag)?.into()),
+                        );
                     }
                     "--auto-start" => {
-                        params.insert("auto_start".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "auto_start".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     "--auto-reset" => {
-                        params.insert("auto_reset".into(), json!(parse_bool(next_val(args, &mut i, flag)?)?));
+                        params.insert(
+                            "auto_reset".into(),
+                            json!(parse_bool(next_val(args, &mut i, flag)?)?),
+                        );
                     }
                     other => return Err(usage(format!("Flag desconocido: '{other}'."))),
                 }
@@ -853,10 +991,9 @@ fn parse_source(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             })
         }
         "patch" => {
-            let source = args
-                .get(1)
-                .cloned()
-                .ok_or_else(|| usage("Usa `kastro source patch <id|name> --patch-json '<json>'`."))?;
+            let source = args.get(1).cloned().ok_or_else(|| {
+                usage("Usa `kastro source patch <id|name> --patch-json '<json>'`.")
+            })?;
             let mut scene = None;
             let mut patch_str = None;
             let mut i = 2;
@@ -899,7 +1036,9 @@ fn parse_audio(args: &[String]) -> Result<AgentRequest, AgentResponse> {
             while i < args.len() {
                 let flag = args[i].as_str();
                 match flag {
-                    "--mic-enabled" => mic_enabled = Some(parse_bool(next_val(args, &mut i, flag)?)?),
+                    "--mic-enabled" => {
+                        mic_enabled = Some(parse_bool(next_val(args, &mut i, flag)?)?)
+                    }
                     "--mic-device" => {
                         let v = next_val(args, &mut i, flag)?;
                         mic_device = Some(if v.eq_ignore_ascii_case("default") || v.is_empty() {
@@ -908,7 +1047,9 @@ fn parse_audio(args: &[String]) -> Result<AgentRequest, AgentResponse> {
                             Some(v.to_string())
                         });
                     }
-                    "--mic-volume" => mic_volume = Some(parse_f32(next_val(args, &mut i, flag)?, flag)?),
+                    "--mic-volume" => {
+                        mic_volume = Some(parse_f32(next_val(args, &mut i, flag)?, flag)?)
+                    }
                     "--mic-muted" => mic_muted = Some(parse_bool(next_val(args, &mut i, flag)?)?),
                     "--voice-processing" => {
                         voice_processing = Some(parse_bool(next_val(args, &mut i, flag)?)?);
@@ -943,7 +1084,9 @@ fn parse_audio(args: &[String]) -> Result<AgentRequest, AgentResponse> {
 
 fn parse_video(args: &[String]) -> Result<AgentRequest, AgentResponse> {
     if args.first().map(String::as_str) != Some("set") {
-        return Err(usage("Usa `kastro video set [--width N --height N --fps N ...]`."));
+        return Err(usage(
+            "Usa `kastro video set [--width N --height N --fps N ...]`.",
+        ));
     }
     let mut width = None;
     let mut height = None;
@@ -991,7 +1134,9 @@ fn parse_video(args: &[String]) -> Result<AgentRequest, AgentResponse> {
 
 fn parse_output(args: &[String]) -> Result<AgentRequest, AgentResponse> {
     if args.first().map(String::as_str) != Some("set") {
-        return Err(usage("Usa `kastro output set [--video-bitrate-kbps N ...]`."));
+        return Err(usage(
+            "Usa `kastro output set [--video-bitrate-kbps N ...]`.",
+        ));
     }
     let mut video_bitrate_kbps = None;
     let mut audio_bitrate_kbps = None;
@@ -1124,7 +1269,9 @@ fn parse_destinations(args: &[String]) -> Result<AgentRequest, AgentResponse> {
                 .cloned()
                 .ok_or_else(|| usage("Usa `kastro destinations remove <id|name>`."))?,
         }),
-        Some(other) => Err(usage(format!("Subcomando destinations desconocido: '{other}'."))),
+        Some(other) => Err(usage(format!(
+            "Subcomando destinations desconocido: '{other}'."
+        ))),
     }
 }
 

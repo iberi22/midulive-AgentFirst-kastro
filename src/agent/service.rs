@@ -256,7 +256,8 @@ pub fn preflight_checks(config: &Config) -> Vec<String> {
         ));
     }
     if config.audio.mic_enabled && config.audio.mic_muted && !config.audio.system_enabled {
-        problems.push("El micrófono está silenciado y el audio del sistema está desactivado.".into());
+        problems
+            .push("El micrófono está silenciado y el audio del sistema está desactivado.".into());
     }
     problems
 }
@@ -268,7 +269,12 @@ fn find_scene_index(config: &Config, selector: Option<&str>) -> Result<usize, Ag
             .iter()
             .position(|s| s.id == config.active_scene)
             .ok_or_else(|| {
-                AgentResponse::err(EXIT_NOT_FOUND, "scene_not_found", "Escena activa no encontrada.", None)
+                AgentResponse::err(
+                    EXIT_NOT_FOUND,
+                    "scene_not_found",
+                    "Escena activa no encontrada.",
+                    None,
+                )
             }),
         Some(sel) => {
             if let Ok(id) = sel.parse::<u64>()
@@ -306,7 +312,10 @@ fn find_source_index(scene: &Scene, selector: &str) -> Result<usize, AgentRespon
             AgentResponse::err(
                 EXIT_NOT_FOUND,
                 "source_not_found",
-                format!("No existe la fuente '{selector}' en la escena '{}'.", scene.name),
+                format!(
+                    "No existe la fuente '{selector}' en la escena '{}'.",
+                    scene.name
+                ),
                 None,
             )
         })
@@ -463,7 +472,13 @@ fn build_source_kind(kind: &str, params: &Value) -> Result<SourceKind, AgentResp
     }
 }
 
-fn apply_preset(preset: LayoutPreset, cw: f32, ch: f32, cur_w: f32, cur_h: f32) -> (f32, f32, f32, f32) {
+fn apply_preset(
+    preset: LayoutPreset,
+    cw: f32,
+    ch: f32,
+    cur_w: f32,
+    cur_h: f32,
+) -> (f32, f32, f32, f32) {
     let margin = (cw.min(ch) * 0.03).round().max(16.0);
     let pip_w = (cw * 0.26).round().max(160.0);
     let pip_h = (pip_w * 9.0 / 16.0).round().max(90.0);
@@ -616,7 +631,8 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Ok(content) => {
                     let all: Vec<&str> = content.lines().collect();
                     let start = all.len().saturating_sub(n);
-                    let tail: Vec<String> = all[start..].iter().map(|l| redact_log_line(l)).collect();
+                    let tail: Vec<String> =
+                        all[start..].iter().map(|l| redact_log_line(l)).collect();
                     ok_outcome(
                         false,
                         json!({
@@ -645,7 +661,12 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 ));
             };
             if eng.is_streaming() {
-                return ok_outcome(false, json!({ "streaming": true }), None, SyncMask::default());
+                return ok_outcome(
+                    false,
+                    json!({ "streaming": true }),
+                    None,
+                    SyncMask::default(),
+                );
             }
             let problems = preflight_checks(config);
             if !problems.is_empty() && !confirm_preflight {
@@ -684,7 +705,12 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 ));
             };
             if !eng.is_streaming() {
-                return ok_outcome(false, json!({ "streaming": false }), None, SyncMask::default());
+                return ok_outcome(
+                    false,
+                    json!({ "streaming": false }),
+                    None,
+                    SyncMask::default(),
+                );
             }
             eng.stop_stream();
             ok_outcome(
@@ -724,7 +750,12 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 ));
             };
             if eng.is_recording() {
-                return ok_outcome(false, json!({ "recording": true }), None, SyncMask::default());
+                return ok_outcome(
+                    false,
+                    json!({ "recording": true }),
+                    None,
+                    SyncMask::default(),
+                );
             }
             match eng.start_record(config) {
                 Ok(path) => ok_outcome(
@@ -754,7 +785,12 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 ));
             };
             if !eng.is_recording() {
-                return ok_outcome(false, json!({ "recording": false }), None, SyncMask::default());
+                return ok_outcome(
+                    false,
+                    json!({ "recording": false }),
+                    None,
+                    SyncMask::default(),
+                );
             }
             let path = eng.stop_record();
             ok_outcome(
@@ -1192,8 +1228,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             match target_canvas {
                 Canvas::Main => {
                     if let Some(p) = preset {
-                        let (px, py, pw, ph) =
-                            apply_preset(*p, cw as f32, ch as f32, src.w, src.h);
+                        let (px, py, pw, ph) = apply_preset(*p, cw as f32, ch as f32, src.w, src.h);
                         src.x = px;
                         src.y = py;
                         src.w = pw;
