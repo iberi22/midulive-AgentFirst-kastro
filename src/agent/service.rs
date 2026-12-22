@@ -687,8 +687,10 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Ok(content) => {
                     let all: Vec<&str> = content.lines().collect();
                     let start = all.len().saturating_sub(n);
-                    let tail: Vec<String> =
-                        all[start..].iter().map(|l| redact_secrets(config, l)).collect();
+                    let tail: Vec<String> = all[start..]
+                        .iter()
+                        .map(|l| redact_secrets(config, l))
+                        .collect();
                     ok_outcome(
                         false,
                         json!({
