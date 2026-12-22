@@ -2026,8 +2026,8 @@ impl Shell {
                 let main_ipc = main.clone();
                 cx.spawn_in(window, async move |_, cx| {
                     while let Ok(job) = rx.recv().await {
-                        let resp = main_ipc
-                            .update(cx, |m, cx| m.apply_agent_request(&job.request, cx));
+                        let resp =
+                            main_ipc.update(cx, |m, cx| m.apply_agent_request(&job.request, cx));
                         let _ = job.reply.send(resp);
                     }
                 })
