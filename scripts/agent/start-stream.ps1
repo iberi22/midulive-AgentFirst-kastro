@@ -10,23 +10,23 @@ $argsList = @('stream', 'start', '--json')
 if ($ConfirmPreflight) {
     $argsList += '--confirm-preflight'
 }
-$out = & $bin @argsList
-$code = $LASTEXITCODE
-Write-Output $out
-if ($code -ne 0 -or $WaitSeconds -le 0) {
-    exit $code
+$result = Invoke-Kastro -Bin $bin -CliArgs $argsList
+if ($result.Code -ne 0 -or $WaitSeconds -le 0) {
+    Exit-Kastro -Text $result.Text -Code $result.Code
 }
 
+# Un solo objeto JSON en stdout: el último estado leído, tanto si llega a `live` como si no.
+$last = $result.Text
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
-while ((Get-Date) -lt $deadline) {
-    Start-Sleep -Seconds 2
-    $raw = & $bin status --json
-    if ($LASTEXITCODE -ne 0) { continue }
-    $st = $raw | ConvertFrom-Json
-    $dests = $st.data.engine.destinations
-    if ($dests -and ($dests | Where-Object { $_.state -eq 'live' }).Count -gt 0) {
-        Write-Output $raw
-        exit 0
+while (($left = ($deadline - (Get-Date)).TotalMilliseconds) -gt 0) {
+    Start-Sleep -Milliseconds ([int][Math]::Min(2000, [Math]::Max(1, $left)))
+    $status = Invoke-Kastro -Bin $bin -CliArgs @('status', '--json')
+    if ($status.Code -ne 0) { continue }
+    $last = $status.Text
+    if ((Get-Date) -gt $deadline) { break }
+    $dests = ($last | ConvertFrom-Json).data.engine.destinations
+    if (@($dests | Where-Object { $_.state -eq 'live' }).Count -gt 0) {
+        Exit-Kastro -Text $last -Code 0
     }
 }
-exit 124
+Exit-Kastro -Text $last -Code 124
