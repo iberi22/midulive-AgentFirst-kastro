@@ -21,11 +21,13 @@ Copy-Item LICENSE, NOTICE.md, TRADEMARKS.md, THIRD_PARTY_LICENSES.md $stage
 
 $zip = "dist\Kastro-$Version-windows-x64.zip"
 Remove-Item $zip -Force -ErrorAction SilentlyContinue
-if (Get-Command 7z -ErrorAction SilentlyContinue) {
-  7z a -tzip $zip "$stage\*" | Out-Null
-} else {
-  Compress-Archive -Path "$stage\*" -DestinationPath $zip
-}
+# Compress-Archive y no 7z: según su versión, 7z guarda la ruta dist\windows\app\
+# dentro del zip, y scripts\install.ps1 espera kastro.exe en la raíz.
+Compress-Archive -Path "$stage\*" -DestinationPath $zip
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+try { $entries = $archive.Entries.FullName } finally { $archive.Dispose() }
+if ($entries -notcontains 'kastro.exe') { throw "El zip no tiene kastro.exe en la raíz: $($entries -join ', ')" }
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content -Encoding ascii "$zip.sha256"
 Write-Host "Paquete: $zip"
