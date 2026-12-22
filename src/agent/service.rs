@@ -3,7 +3,7 @@
 
 use super::{
     AgentOutcome, AgentResponse, EXIT_ERR, EXIT_NOT_FOUND, EXIT_OWNER, EXIT_PREFLIGHT, EXIT_STREAM,
-    EXIT_USAGE, SyncMask, redact_log_line, redacted_config, schema_json,
+    EXIT_USAGE, SyncMask, redact_secrets, redacted_config, schema_json,
 };
 use crate::config::{
     BrowserSource, Canvas, ChatFeed, ChatOverlayStyle, Config, Countdown, Crop, Destination,
@@ -175,6 +175,12 @@ pub enum AgentRequest {
     AudioGet,
     AudioSet {
         mic_enabled: Option<bool>,
+        /// `None`: no cambia. `Some(None)`: vuelve al predeterminado (`null` en el IPC).
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "null_is_some_none"
+        )]
         mic_device: Option<Option<String>>,
         mic_volume: Option<f32>,
         mic_muted: Option<bool>,
@@ -222,6 +228,13 @@ pub enum AgentRequest {
     DestinationRemove {
         dest: String,
     },
+}
+
+/// Serde lee `null` como el `None` de fuera: aquí un campo presente es siempre `Some`.
+fn null_is_some_none<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
 }
 
 /// Comprobaciones previas al directo reutilizables con o sin GUI.
@@ -357,7 +370,7 @@ fn err_outcome(resp: AgentResponse) -> AgentOutcome {
     }
 }
 
-fn dest_state_label(state: Option<&DestState>) -> Value {
+fn dest_state_label(config: &Config, state: Option<&DestState>) -> Value {
     match state {
         None => Value::String("idle".into()),
         Some(DestState::Connecting) => Value::String("connecting".into()),
@@ -368,10 +381,52 @@ fn dest_state_label(state: Option<&DestState>) -> Value {
         }),
         Some(DestState::Failed(msg)) => json!({
             "state": "failed",
-            "error": redact_log_line(msg),
+            "error": redact_secrets(config, msg),
         }),
         Some(DestState::Stopped) => Value::String("stopped".into()),
     }
+}
+
+/// Fuente tal como ha quedado guardada (ya normalizada).
+fn stored_source(config: &Config, scene: usize, id: u64) -> Option<&Source> {
+    config
+        .scenes
+        .get(scene)?
+        .sources
+        .iter()
+        .find(|s| s.id == id)
+}
+
+fn stored_source_json(config: &Config, scene: usize, id: u64) -> Value {
+    stored_source(config, scene, id)
+        .and_then(|s| serde_json::to_value(s).ok())
+        .unwrap_or(Value::Null)
+}
+
+/// Motor en directo e ids de los destinos a los que está emitiendo.
+fn broadcasting(engine: Option<&Engine>) -> Option<(&Engine, Vec<u64>)> {
+    let engine = engine.filter(|e| e.is_streaming())?;
+    let sending = engine.stats().dests.iter().map(|d| d.id).collect();
+    Some((engine, sending))
+}
+
+/// Quitar el único destino en directo dejaría la emisión sin salida: se exige `stream stop`.
+fn last_live_destination(name: &str) -> AgentOutcome {
+    err_outcome(AgentResponse::err(
+        EXIT_STREAM,
+        "last_live_destination",
+        format!("'{name}' es el único destino en directo. Usa `kastro stream stop`."),
+        None,
+    ))
+}
+
+fn destination_start_failed(config: &Config, error: &anyhow::Error) -> AgentOutcome {
+    err_outcome(AgentResponse::err(
+        EXIT_STREAM,
+        "destination_start_failed",
+        redact_secrets(config, &format!("{error:#}")),
+        None,
+    ))
 }
 
 fn parse_hex_rgb(val: &Value) -> Option<u32> {
@@ -546,7 +601,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                         json!({
                             "id": d.id,
                             "name": name,
-                            "state": dest_state_label(d.state.as_ref()),
+                            "state": dest_state_label(config, d.state.as_ref()),
                             "dropped_frames": d.dropped_frames,
                             "total_frames": d.total_frames,
                         })
@@ -633,7 +688,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                     let all: Vec<&str> = content.lines().collect();
                     let start = all.len().saturating_sub(n);
                     let tail: Vec<String> =
-                        all[start..].iter().map(|l| redact_log_line(l)).collect();
+                        all[start..].iter().map(|l| redact_secrets(config, l)).collect();
                     ok_outcome(
                         false,
                         json!({
@@ -691,7 +746,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Err(e) => err_outcome(AgentResponse::err(
                     EXIT_STREAM,
                     "stream_start_failed",
-                    redact_log_line(&format!("{e:#}")),
+                    redact_secrets(config, &format!("{e:#}")),
                     None,
                 )),
             }
@@ -1067,13 +1122,13 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             if let Some(o) = params.get("opacity").and_then(Value::as_f64) {
                 src.opacity = (o as f32).clamp(0.0, 1.0);
             }
-            let created = serde_json::to_value(&src).unwrap_or(Value::Null);
             let created_name = src.name.clone();
+            let src_id = src.id;
             config.scenes[idx].sources.push(src);
             config.normalize();
             ok_outcome(
                 true,
-                created,
+                stored_source_json(config, idx, src_id),
                 Some(format!("Agente: fuente '{created_name}' añadida")),
                 SyncMask {
                     scenes: true,
@@ -1288,9 +1343,9 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                     }
                 }
             }
-            let src_name = src.name.clone();
-            let out = serde_json::to_value(src).unwrap_or(Value::Null);
+            let (src_name, src_id) = (src.name.clone(), src.id);
             config.normalize();
+            let out = stored_source_json(config, idx, src_id);
             ok_outcome(
                 true,
                 out,
@@ -1356,9 +1411,9 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             if let Some(v) = bottom {
                 crop.bottom = v.max(0.0);
             }
-            let src_name = src.name.clone();
-            let out = serde_json::to_value(src).unwrap_or(Value::Null);
+            let (src_name, src_id) = (src.name.clone(), src.id);
             config.normalize();
+            let out = stored_source_json(config, idx, src_id);
             ok_outcome(
                 true,
                 out,
@@ -1415,9 +1470,11 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             if let Some(v) = fast_cutout {
                 src.effects.fast_cutout = *v;
             }
-            let src_name = src.name.clone();
-            let out = serde_json::to_value(&src.effects).unwrap_or(Value::Null);
+            let (src_name, src_id) = (src.name.clone(), src.id);
             config.normalize();
+            let out = stored_source(config, idx, src_id)
+                .and_then(|s| serde_json::to_value(&s.effects).ok())
+                .unwrap_or(Value::Null);
             ok_outcome(
                 true,
                 out,
@@ -1441,6 +1498,23 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             let si = match find_source_index(&config.scenes[idx], source) {
                 Ok(i) => i,
                 Err(e) => return err_outcome(e),
+            };
+            // Se valida antes de tocar la fuente: un error no deja cambios a medias.
+            let countdown = match params.get("countdown").and_then(Value::as_str) {
+                None => None,
+                Some(action) => match action.to_ascii_lowercase().as_str() {
+                    "start" => Some(CountdownAction::Start),
+                    "pause" => Some(CountdownAction::Pause),
+                    "reset" => Some(CountdownAction::Reset),
+                    _ => {
+                        return err_outcome(AgentResponse::err(
+                            EXIT_USAGE,
+                            "invalid_countdown_action",
+                            "Usa --countdown start|pause|reset.",
+                            None,
+                        ));
+                    }
+                },
             };
             let src = &mut config.scenes[idx].sources[si];
             let str_opt = |k: &str| params.get(k).and_then(Value::as_str).map(String::from);
@@ -1544,21 +1618,11 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                     if let Some(v) = bool_opt("auto_reset") {
                         c.auto_reset = v;
                     }
-                    if let Some(act) = params.get("countdown").and_then(Value::as_str) {
-                        let now = now_ms();
-                        match act.to_ascii_lowercase().as_str() {
-                            "start" => c.start(now),
-                            "pause" => c.pause(now),
-                            "reset" => c.reset(),
-                            _ => {
-                                return err_outcome(AgentResponse::err(
-                                    EXIT_USAGE,
-                                    "invalid_countdown_action",
-                                    "Usa --countdown start|pause|reset.",
-                                    None,
-                                ));
-                            }
-                        }
+                    match countdown {
+                        Some(CountdownAction::Start) => c.start(now_ms()),
+                        Some(CountdownAction::Pause) => c.pause(now_ms()),
+                        Some(CountdownAction::Reset) => c.reset(),
+                        None => {}
                     }
                 }
                 SourceKind::Chat(_) | SourceKind::ChatFeed(_) | SourceKind::TwitchAlerts(_) => {
@@ -1570,9 +1634,9 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                     ));
                 }
             }
-            let src_name = src.name.clone();
-            let out = serde_json::to_value(src).unwrap_or(Value::Null);
+            let (src_name, src_id) = (src.name.clone(), src.id);
             config.normalize();
+            let out = stored_source_json(config, idx, src_id);
             ok_outcome(
                 true,
                 out,
@@ -1613,9 +1677,9 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Ok(mut updated) => {
                     updated.id = original_id;
                     let src_name = updated.name.clone();
-                    let out = serde_json::to_value(&updated).unwrap_or(Value::Null);
                     config.scenes[idx].sources[si] = updated;
                     config.normalize();
+                    let out = stored_source_json(config, idx, original_id);
                     ok_outcome(
                         true,
                         out,
@@ -1831,6 +1895,16 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             let key_len = dest.key.len();
             config.destinations.push(dest);
             config.normalize();
+            let live = broadcasting(engine);
+            if let Some((eng, _)) = &live
+                && let Some(added) = config.destinations.iter().find(|d| d.id == id)
+                && added.enabled
+                && let Err(e) = eng.add_destination(added, config)
+            {
+                let failed = destination_start_failed(config, &e);
+                config.destinations.retain(|d| d.id != id);
+                return failed;
+            }
             ok_outcome(
                 true,
                 json!({
@@ -1841,6 +1915,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 }),
                 Some(format!("Agente: destino '{label}' añadido")),
                 SyncMask {
+                    stream_state: live.is_some(),
                     save: true,
                     ..Default::default()
                 },
@@ -1859,7 +1934,9 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Ok(i) => i,
                 Err(e) => return err_outcome(e),
             };
-            let d = &mut config.destinations[idx];
+            let previous = config.destinations[idx].clone();
+            let mut updated = previous.clone();
+            let d = &mut updated;
             if let Some(en) = enabled {
                 d.enabled = *en;
             }
@@ -1882,7 +1959,44 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
             let label = d.name.clone();
             let is_enabled = d.enabled;
             let key_len = d.key.len();
+            // Con el directo en marcha, el motor tiene que seguir a la configuración.
+            let live = broadcasting(engine);
+            let reconnects = (&updated.server, &updated.key, updated.canvas)
+                != (&previous.server, &previous.key, previous.canvas)
+                || updated.bandwidth_test != previous.bandwidth_test;
+            let sending = live.as_ref().is_some_and(|(_, ids)| ids.contains(&id));
+            if let Some((_, ids)) = &live
+                && sending
+            {
+                if !is_enabled && ids.iter().all(|other| *other == id) {
+                    return last_live_destination(&label);
+                }
+                if is_enabled && reconnects {
+                    return err_outcome(AgentResponse::err(
+                        EXIT_STREAM,
+                        "destination_live",
+                        format!(
+                            "'{label}' está en directo: desactívalo antes de cambiar servidor, clave, lienzo o modo de prueba."
+                        ),
+                        None,
+                    ));
+                }
+            }
+            config.destinations[idx] = updated;
             config.normalize();
+            if let Some((eng, _)) = &live {
+                if sending && !is_enabled {
+                    eng.remove_destination(id);
+                } else if !sending
+                    && is_enabled
+                    && (reconnects || !previous.enabled)
+                    && let Err(e) = eng.add_destination(&config.destinations[idx], config)
+                {
+                    let failed = destination_start_failed(config, &e);
+                    config.destinations[idx] = previous;
+                    return failed;
+                }
+            }
             ok_outcome(
                 true,
                 json!({
@@ -1894,6 +2008,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 }),
                 Some(format!("Agente: destino '{label}' actualizado")),
                 SyncMask {
+                    stream_state: live.is_some(),
                     save: true,
                     ..Default::default()
                 },
@@ -1904,6 +2019,16 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 Ok(i) => i,
                 Err(e) => return err_outcome(e),
             };
+            let live = broadcasting(engine);
+            let target = &config.destinations[idx];
+            if let Some((eng, ids)) = &live
+                && ids.contains(&target.id)
+            {
+                if ids.iter().all(|other| *other == target.id) {
+                    return last_live_destination(&target.name);
+                }
+                eng.remove_destination(target.id);
+            }
             let removed = config.destinations.remove(idx);
             config.normalize();
             ok_outcome(
@@ -1911,6 +2036,7 @@ pub fn execute(config: &mut Config, engine: Option<&Engine>, req: &AgentRequest)
                 json!({ "deleted_id": removed.id, "deleted_name": removed.name }),
                 Some(format!("Agente: destino '{}' eliminado", removed.name)),
                 SyncMask {
+                    stream_state: live.is_some(),
                     save: true,
                     ..Default::default()
                 },
@@ -2029,6 +2155,87 @@ mod tests {
         assert_eq!(src.effects.mask, Mask::Rounded);
         assert!((src.effects.radius - 18.0).abs() < 0.01);
         assert!(src.effects.shadow);
+    }
+
+    #[test]
+    fn responses_show_what_was_stored() {
+        let mut config = Config::default();
+        let added = execute(
+            &mut config,
+            None,
+            &AgentRequest::SourceAdd {
+                scene: None,
+                name: Some("Reloj".into()),
+                kind: "countdown".into(),
+                params: json!({ "x": 40000.0 }),
+            },
+        );
+        assert_eq!(added.response.data["x"], json!(32768.0));
+        let props = |params: Value| AgentRequest::SourceProps {
+            scene: None,
+            source: "Reloj".into(),
+            params,
+        };
+        let before = serde_json::to_value(&config.scenes).unwrap();
+        let bad = json!({ "duration_secs": 61, "countdown": "nope" });
+        let rejected = execute(&mut config, None, &props(bad));
+        assert_eq!(rejected.response.exit_code, EXIT_USAGE);
+        assert_eq!(serde_json::to_value(&config.scenes).unwrap(), before);
+        let good = json!({ "duration_secs": 61, "countdown": "start" });
+        assert!(execute(&mut config, None, &props(good)).response.ok);
+    }
+
+    #[test]
+    fn default_microphone_survives_the_ipc_round_trip() {
+        for device in [None, Some(None), Some(Some("mic-1".to_string()))] {
+            let request = AgentRequest::AudioSet {
+                mic_enabled: None,
+                mic_device: device.clone(),
+                mic_volume: None,
+                mic_muted: None,
+                voice_processing: None,
+                system_enabled: None,
+                system_volume: None,
+                system_muted: None,
+            };
+            let wire = serde_json::to_string(&request).unwrap();
+            let AgentRequest::AudioSet { mic_device, .. } = serde_json::from_str(&wire).unwrap()
+            else {
+                panic!("otra orden: {wire}");
+            };
+            assert_eq!(mic_device, device, "{wire}");
+        }
+    }
+
+    #[test]
+    fn hides_url_credentials_and_configured_keys() {
+        use super::super::redact_rtmp_url;
+        for (url, shown) in [
+            ("rtmp://live.twitch.tv/app", "rtmp://live.twitch.tv/app"),
+            (
+                "rtmps://live-api-s.facebook.com:443/rtmp/",
+                "rtmps://live-api-s.facebook.com:443/rtmp/",
+            ),
+            (
+                "rtmps://example.test/app?token=FAKE_SECRET",
+                "rtmps://example.test/app",
+            ),
+            (
+                "rtmp://user:FAKE_SECRET@example.test/app#FAKE_SECRET",
+                "rtmp://example.test/app",
+            ),
+        ] {
+            assert_eq!(redact_rtmp_url(url), shown);
+        }
+        let mut config = Config::default();
+        config.destinations[0].key = "FAKE-abcd-1234?backup=1".into();
+        assert_eq!(
+            redact_secrets(&config, "rechazada: FAKE-abcd-1234 no existe"),
+            "rechazada: [REDACTED] no existe"
+        );
+        config.destinations[0].server = "rtmp://example.test/app/FAKE-abcd-1234".into();
+        let shown = execute(&mut config, None, &AgentRequest::ConfigShow);
+        assert!(!shown.response.data.to_string().contains("FAKE-abcd-1234"));
     }
 
     #[test]

@@ -115,10 +115,16 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     }
 
     // 2) Modo offline: operar sobre `Config::load()` → `normalize()` → `save_seq()`.
+    // El bloqueo cubre leer, cambiar y guardar: dos CLI a la vez no se pisan.
+    let lock = lock_config();
     let mut config = Config::load();
     let outcome = execute(&mut config, None, &request);
     if outcome.response.ok && outcome.sync.save {
-        if let Err(e) = config.save_seq(next_save_seq()) {
+        let saved = match &lock {
+            Ok(_) => config.save_seq(next_save_seq()),
+            Err(e) => Err(std::io::Error::new(e.kind(), e.to_string())),
+        };
+        if let Err(e) = saved {
             let err = AgentResponse::err(
                 EXIT_ERR,
                 "config_save_failed",
@@ -132,6 +138,21 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     let code = outcome.response.exit_code;
     emit(&outcome.response, json_mode);
     Some(code)
+}
+
+/// Bloqueo entre procesos junto a `config.json`; se suelta al cerrar el archivo.
+fn lock_config() -> std::io::Result<std::fs::File> {
+    let path = Config::path().with_extension("json.lock");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    file.lock()?;
+    Ok(file)
 }
 
 fn emit(resp: &AgentResponse, json_mode: bool) {

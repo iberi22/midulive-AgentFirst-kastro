@@ -185,26 +185,62 @@ fn handle_connection(
 
 /// Intenta enviar una orden a la instancia viva de Kastro.
 /// Devuelve `None` si no hay ninguna instancia abierta o el archivo de endpoint es obsoleto.
+/// Una vez conectado ya no: si se pierde la respuesta, la orden pudo ejecutarse, y
+/// repetirla sin conexión editaría `config.json` por detrás de la GUI.
 pub fn try_send_to_live(request: &AgentRequest) -> Option<AgentResponse> {
     let path = endpoint_path();
     let raw = std::fs::read_to_string(&path).ok()?;
     let info: EndpointInfo = serde_json::from_str(&raw).ok()?;
     let addr = SocketAddr::from(([127, 0, 0, 1], info.port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(1200)).ok()?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(12)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    Some(exchange(&mut stream, info.token, request).unwrap_or_else(|e| {
+        AgentResponse::err(
+            super::EXIT_ERR,
+            "ipc_no_reply",
+            format!(
+                "Kastro está abierto pero no respondió ({e}). Comprueba con `kastro status` si la orden se aplicó."
+            ),
+            None,
+        )
+    }))
+}
 
+fn exchange(
+    stream: &mut TcpStream,
+    token: String,
+    request: &AgentRequest,
+) -> std::io::Result<AgentResponse> {
+    stream.set_read_timeout(Some(Duration::from_secs(12)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let wire = WireRequest {
-        token: info.token,
+        token,
         request: request.clone(),
     };
-    let mut payload = serde_json::to_vec(&wire).ok()?;
+    let mut payload = serde_json::to_vec(&wire)?;
     payload.push(b'\n');
-    stream.write_all(&payload).ok()?;
-    stream.flush().ok()?;
+    stream.write_all(&payload)?;
+    stream.flush()?;
 
-    let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    serde_json::from_str::<AgentResponse>(line.trim()).ok()
+    BufReader::new(stream).read_line(&mut line)?;
+    Ok(serde_json::from_str(line.trim())?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_reply_is_an_error_not_an_offline_edit() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let server = std::thread::spawn(move || {
+            let (peer, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(peer).read_line(&mut line).unwrap();
+            line
+        });
+        assert!(exchange(&mut stream, "t".into(), &AgentRequest::Status).is_err());
+        assert!(server.join().unwrap().contains("status"));
+    }
 }

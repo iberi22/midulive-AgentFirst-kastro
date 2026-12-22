@@ -101,6 +101,18 @@ fn quit_is_blocked_while_streaming_and_confirms_recording(cx: &mut TestAppContex
     main.read_with(cx, |m, _| {
         assert!(!m.engine.is_streaming() && m.engine.is_recording());
     });
+    // Si un directo empieza con el aviso abierto, confirmar no cierra la app.
+    cx.dispatch_action(window, super::Quit);
+    main.update(cx, |m, _| m.engine.start_stream(&m.config).unwrap());
+    cx.simulate_prompt_answer("Detener y salir");
+    cx.run_until_parked();
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Entendido");
+    cx.run_until_parked();
+    main.update(cx, |m, _| {
+        assert!(m.engine.is_streaming() && m.engine.is_recording());
+        m.engine.stop_stream();
+    });
     cx.dispatch_action(window, super::Quit);
     cx.simulate_prompt_answer("Detener y salir");
     cx.run_until_parked();

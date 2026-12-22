@@ -106,7 +106,7 @@ pub fn redacted_config(config: &Config) -> Value {
                 "platform": d.platform,
                 "name": d.name,
                 "enabled": d.enabled,
-                "server": redact_rtmp_url(&d.server),
+                "server": redact_secrets(config, &redact_rtmp_url(&d.server)),
                 "canvas": d.canvas,
                 "key_present": !d.key.trim().is_empty(),
                 "key_len": d.key.trim().len(),
@@ -141,12 +141,35 @@ pub fn redacted_config(config: &Config) -> Value {
     })
 }
 
-/// Elimina cualquier credencial potencial incrustada en URLs o líneas de log.
+/// Deja solo `esquema://host[:puerto]/ruta`: usuario, contraseña, parámetros y
+/// fragmento pueden llevar credenciales.
 pub fn redact_rtmp_url(input: &str) -> String {
-    if let Some(idx) = input.find("?bandwidthtest") {
-        return input[..idx].to_string();
+    let base = input.split(['?', '#']).next().unwrap_or_default();
+    let Some((scheme, rest)) = base.split_once("://") else {
+        return base.to_string();
+    };
+    let (authority, path) = match rest.find('/') {
+        Some(at) => rest.split_at(at),
+        None => (rest, ""),
+    };
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    format!("{scheme}://{host}{path}")
+}
+
+/// Como [`redact_log_line`], y además oculta las claves configuradas, tengan el
+/// prefijo que tengan: un servidor puede repetirlas en su mensaje de error.
+pub fn redact_secrets(config: &Config, text: &str) -> String {
+    let mut out = redact_log_line(text);
+    for dest in &config.destinations {
+        let key = dest.key.trim();
+        // La clave completa y, si lleva parámetros, también sin ellos.
+        for secret in [key, key.split('?').next().unwrap_or_default()] {
+            if secret.len() >= 4 {
+                out = out.replace(secret, "[REDACTED]");
+            }
+        }
     }
-    input.to_string()
+    out
 }
 
 /// Limpia líneas de log para evitar filtrar claves de transmisión.
@@ -223,7 +246,7 @@ pub fn schema_json() -> Value {
                 "kastro source transform <id|name> [--canvas main|vertical] [--x F] [--y F] [--w F] [--h F] [--opacity 0..1] [--visible true|false] [--locked true|false] [--preset fit|fill|center|pip_br|pip_bl|pip_tr|pip_tl] [--scene <id|name>] [--json]",
                 "kastro source crop <id|name> [--canvas main|vertical] [--left F] [--top F] [--right F] [--bottom F] [--reset] [--scene <id|name>] [--json]",
                 "kastro source effects <id|name> [--mask none|rounded|circle] [--radius F] [--border-width F] [--border-rgb #RRGGBB] [--shadow true|false] [--remove-background true|false] [--fast-cutout true|false] [--reset] [--scene <id|name>] [--json]",
-                "kastro source props <id|name> [--text S] [--size F] [--rgb #RRGGBB] [--url U] [--css S] [--browser-width N] [--browser-height N] [--fps N] [--adaptive-fps true|false] [--path P] [--looping true|false] [--muted true|false] [--device-id ID] [--display-id N] [--show-cursor true|false] [--title T] [--duration-secs N] [--countdown start|pause|reset] [--scene <id|name>] [--json]",
+                "kastro source props <id|name> [--text S] [--size F] [--rgb #RRGGBB] [--url U] [--css S] [--browser-width N] [--browser-height N] [--fps N] [--adaptive-fps true|false] [--path P] [--looping true|false] [--muted true|false] [--device-id ID] [--display-id N] [--show-cursor true|false] [--window-id N] [--title T] [--duration-secs N] [--countdown start|pause|reset] [--auto-start true|false] [--auto-reset true|false] [--scene <id|name>] [--json]",
                 "kastro source patch <id|name> --patch-json '<json>' [--scene <id|name>] [--json]"
             ],
             "audio": [
@@ -241,7 +264,8 @@ pub fn schema_json() -> Value {
                 "kastro destinations add <youtube|twitch|kick|instagram|tiktok|x|facebook|custom> [--name S] [--server URL] [--canvas main|vertical] [--enabled B] [--key-env VAR | --key-stdin] [--json]",
                 "kastro destinations set <id|name> [--enabled B] [--name S] [--server URL] [--canvas main|vertical] [--bandwidth-test B] [--key-env VAR | --key-stdin] [--json]",
                 "kastro destinations remove <id|name> [--json]"
-            ]
+            ],
+            "import-obs": "kastro import-obs [--profile P] [--scene-collection S] [--scene N] [--dry-run] [--no-secrets] [--json]"
         }
     })
 }

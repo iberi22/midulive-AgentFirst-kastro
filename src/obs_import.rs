@@ -1983,7 +1983,8 @@ pub fn cli(args: &[String]) -> i32 {
             eprintln!("No se pudo hacer copia de {}: {e}", path.display());
             return 1;
         }
-        println!("\nCopia de la configuración anterior: {}", backup.display());
+        // Por stderr: con --json, stdout lleva solo el informe.
+        eprintln!("\nCopia de la configuración anterior: {}", backup.display());
     }
     let saved = if custom_out {
         if let Some(parent) = path.parent() {

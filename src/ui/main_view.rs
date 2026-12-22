@@ -437,12 +437,14 @@ impl MainView {
     }
 
     /// Aplica una orden agéntica recibida por IPC en vivo sobre la instancia activa.
+    /// Devuelve también la configuración que hay que guardar antes de responder.
     #[cfg(not(test))]
     pub fn apply_agent_request(
         &mut self,
         req: &crate::agent::service::AgentRequest,
         cx: &mut Context<Self>,
-    ) -> crate::agent::AgentResponse {
+    ) -> (crate::agent::AgentResponse, Option<Config>) {
+        let mut to_save = None;
         let outcome = crate::agent::service::execute(&mut self.config, Some(&self.engine), req);
         if outcome.response.ok {
             let sync = outcome.sync;
@@ -456,13 +458,7 @@ impl MainView {
                 self.video_changed(cx);
             }
             if sync.vertical {
-                let size = self
-                    .config
-                    .vertical
-                    .enabled
-                    .then_some((self.config.vertical.width, self.config.vertical.height));
-                self.engine.set_vertical(size);
-                self.dirty = true;
+                self.vertical_changed(cx);
             }
             if sync.transition {
                 self.engine.set_transition(self.config.transition);
@@ -475,7 +471,10 @@ impl MainView {
                 }
             }
             if sync.save {
-                self.dirty = true;
+                // Lo guarda quien responde al agente, que no puede dar por hecho un
+                // cambio que no ha llegado al disco.
+                self.dirty = false;
+                to_save = Some(self.config.clone());
             }
             if let Some(banner) = outcome.banner {
                 self.set_agent_banner(banner, cx);
@@ -483,7 +482,7 @@ impl MainView {
                 cx.notify();
             }
         }
-        outcome.response
+        (outcome.response, to_save)
     }
 
     /// Ids de las cuentas atrás que siguen en marcha (en todas las escenas).
@@ -2026,8 +2025,27 @@ impl Shell {
                 let main_ipc = main.clone();
                 cx.spawn_in(window, async move |_, cx| {
                     while let Ok(job) = rx.recv().await {
-                        let resp =
+                        let (mut resp, to_save) =
                             main_ipc.update(cx, |m, cx| m.apply_agent_request(&job.request, cx));
+                        if let Some(config) = to_save {
+                            let seq = crate::config::next_save_seq();
+                            let saved = cx
+                                .background_executor()
+                                .spawn(async move { config.save_seq(seq) })
+                                .await;
+                            if let Err(e) = saved {
+                                // Queda pendiente: el siguiente tick lo reintenta.
+                                main_ipc.update(cx, |m, _| m.dirty = true);
+                                resp = crate::agent::AgentResponse::err(
+                                    crate::agent::EXIT_ERR,
+                                    "config_save_failed",
+                                    format!(
+                                        "El cambio está aplicado en Kastro, pero no se pudo guardar config.json: {e}"
+                                    ),
+                                    None,
+                                );
+                            }
+                        }
                         let _ = job.reply.send(resp);
                     }
                 })
@@ -2120,10 +2138,16 @@ impl Shell {
             let confirmed = answer.await == Ok(1);
             shell
                 .update_in(cx, |shell, window, cx| {
-                    if confirmed {
-                        shell.finish_close(window, cx);
+                    shell.close_state = CloseState::Open;
+                    if !confirmed {
+                        return;
+                    }
+                    // Un agente pudo empezar a emitir con el aviso abierto: el
+                    // bloqueo de cierre en directo sigue valiendo.
+                    if shell.main.read(cx).engine.is_streaming() {
+                        shell.request_close(window, cx);
                     } else {
-                        shell.close_state = CloseState::Open;
+                        shell.finish_close(window, cx);
                     }
                 })
                 .ok();
