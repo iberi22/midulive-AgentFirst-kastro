@@ -1,6 +1,6 @@
 # Installs or updates Kastro on Windows from the latest GitHub release:
 #
-#   irm https://raw.githubusercontent.com/iberi22/midulive-AgentFirst/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/iberi22/midulive-AgentFirst-kastro/main/scripts/install.ps1 | iex
 #
 # The app goes to %LOCALAPPDATA%\Programs\Kastro, with a Start menu shortcut and
 # an entry in Settings > Apps to uninstall it. No administrator rights needed.
@@ -21,7 +21,7 @@ function Get-Sha256($path) {
 $publisher = ''
 
 function Install-Kastro {
-    $repo = if ($env:KASTRO_REPO) { $env:KASTRO_REPO } elseif ($env:MIDULIVE_REPO) { $env:MIDULIVE_REPO } else { 'iberi22/midulive-AgentFirst' }
+    $repo = if ($env:KASTRO_REPO) { $env:KASTRO_REPO } elseif ($env:MIDULIVE_REPO) { $env:MIDULIVE_REPO } else { 'iberi22/midulive-AgentFirst-kastro' }
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Kastro needs 64-bit Windows.' }
     if ([Environment]::OSVersion.Version.Build -lt 19041) { throw 'Kastro needs Windows 10 2004 or later.' }
 

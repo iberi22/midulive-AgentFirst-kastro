@@ -35,9 +35,9 @@ MIDULIVE_YOUTUBE_CLIENT_SECRET=<your-youtube-desktop-client-secret>
 Set them for this fork's CI/release workflows via `gh`:
 
 ```sh
-gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst
-gh secret set MIDULIVE_YOUTUBE_CLIENT_ID -R iberi22/midulive-AgentFirst
-gh secret set MIDULIVE_YOUTUBE_CLIENT_SECRET -R iberi22/midulive-AgentFirst
+gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst-kastro
+gh secret set MIDULIVE_YOUTUBE_CLIENT_ID -R iberi22/midulive-AgentFirst-kastro
+gh secret set MIDULIVE_YOUTUBE_CLIENT_SECRET -R iberi22/midulive-AgentFirst-kastro
 ```
 
 Environment variables with the same names work at build time or run time. If you create `.env.local` after a build, `touch build.rs`.

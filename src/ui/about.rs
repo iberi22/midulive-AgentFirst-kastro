@@ -13,7 +13,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-const REPO: &str = "https://github.com/iberi22/midulive-AgentFirst";
+const REPO: &str = "https://github.com/iberi22/midulive-AgentFirst-kastro";
 
 pub fn open(window: &mut Window, cx: &mut App) {
     if window.has_active_dialog(cx) {

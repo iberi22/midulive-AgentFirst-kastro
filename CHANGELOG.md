@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this fork (`iberi22/midulive-AgentFirst`) are documented
+All notable changes to this fork (`iberi22/midulive-AgentFirst-kastro`) are documented
 in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 for its release tags.
@@ -53,4 +53,4 @@ The upstream license (GPL-3.0-only, plus the credit/name terms in
 - CI clippy runs without `-D warnings` during the port adoption phase
   (lint sweep tracked in [TODO.md](TODO.md)); it still fails on real errors.
 
-[Unreleased]: https://github.com/iberi22/midulive-AgentFirst/compare/main...HEAD
+[Unreleased]: https://github.com/iberi22/midulive-AgentFirst-kastro/compare/main...HEAD

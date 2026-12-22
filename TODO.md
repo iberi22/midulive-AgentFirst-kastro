@@ -1,6 +1,6 @@
 # TODO — Midulive AgentFirst: Windows + OBS + Agentic 100%
 
-> Proyecto: fork `iberi22/midulive-AgentFirst` de `midudev/midulive` (Rust, streaming multidestino).
+> Proyecto: fork `iberi22/midulive-AgentFirst-kastro` de `midudev/midulive` (Rust, streaming multidestino).
 > **Paradigma de este proyecto: cero builds de Cargo en esta máquina.** Todo compila/testea en GitHub Actions (`windows-latest` / `macos-latest`) y los artefactos se descargan con `gh run download`.
 > Análisis previo: 6 subagentes Ember 1.1 en paralelo (puertos Windows, importador OBS, superficie agéntica, CI, upstream, tests). Este TODO los sintetiza.
 
@@ -27,8 +27,8 @@ No reescribir el port. Existen dos ports completos de terceros (issue upstream #
 - [x] `.github/workflows/ci.yml`: job `windows (fmt)` en cada push a `agent/**` (rápido, sin compilar deps) + job `macos (regresión, tests)` solo en PR/`main`/dispatch manual; caché Swatinem; `paths-ignore` docs/web/md; concurrencia con cancelación en ramas
 - [x] `scripts/package-windows.ps1` (dev/release → zip + sha256) listo para Fase 1
 - [x] `.gitignore`: `service.json`, `*.pre-obs-*.json`, `obs-report.json` (nada de secretos versionados)
-- [ ] Fijar default de `gh` al fork: `gh repo set-default iberi22/midulive-AgentFirst` (trampa conocida: `gh` sin `-R` resolvía al upstream)
-- [ ] Secretos del fork (solo si se quiere login Twitch/YT en builds): `gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst` (+ YouTube opcionales). **Jamás** stream keys en el repo ni en logs.
+- [ ] Fijar default de `gh` al fork: `gh repo set-default iberi22/midulive-AgentFirst-kastro` (trampa conocida: `gh` sin `-R` resolvía al upstream)
+- [ ] Secretos del fork (solo si se quiere login Twitch/YT en builds): `gh secret set MIDULIVE_TWITCH_CLIENT_ID -R iberi22/midulive-AgentFirst-kastro` (+ YouTube opcionales). **Jamás** stream keys en el repo ni en logs.
 - [x] Aceptación: primer run verde de la rama `agent/windows-agentic` — run 49654420686 (windows fmt 22s, tras `fmt-fix` remoto `c31042b`)
 
 ## Fase 1 — Adoptar el port Windows y compilarlo en Actions
@@ -113,13 +113,13 @@ git switch -c agent/<tema-corto>          # ramas agent/*, nunca directo a main
 # ...editar código (sin cargo local)...
 git add -A; git commit -m "feat(ci): mensaje"
 git push -u origin agent/<tema-corto>     # el push ya dispara ci.yml
-$run = gh run list -R iberi22/midulive-AgentFirst --workflow ci.yml --branch agent/<tema-corto> --limit 1 --json databaseId --jq '.[0].databaseId'
-gh run watch $run -R iberi22/midulive-AgentFirst --exit-status --interval 10
-gh run view $run -R iberi22/midulive-AgentFirst --log-failed   # si falla
-gh run download $run -R iberi22/midulive-AgentFirst --pattern 'midulive-windows-*' -D dist\download
-gh pr create -R iberi22/midulive-AgentFirst --base main --head agent/<tema-corto> --title "..." --body "..."
-gh pr checks --watch -R iberi22/midulive-AgentFirst
-gh pr merge <rama> -R iberi22/midulive-AgentFirst --squash --delete-branch
+$run = gh run list -R iberi22/midulive-AgentFirst-kastro --workflow ci.yml --branch agent/<tema-corto> --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run watch $run -R iberi22/midulive-AgentFirst-kastro --exit-status --interval 10
+gh run view $run -R iberi22/midulive-AgentFirst-kastro --log-failed   # si falla
+gh run download $run -R iberi22/midulive-AgentFirst-kastro --pattern 'midulive-windows-*' -D dist\download
+gh pr create -R iberi22/midulive-AgentFirst-kastro --base main --head agent/<tema-corto> --title "..." --body "..."
+gh pr checks --watch -R iberi22/midulive-AgentFirst-kastro
+gh pr merge <rama> -R iberi22/midulive-AgentFirst-kastro --squash --delete-branch
 ```
 
 ## Riesgos conocidos
