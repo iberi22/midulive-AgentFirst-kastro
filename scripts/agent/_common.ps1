@@ -39,6 +39,16 @@ function Invoke-KastroJson {
     if ($allArgs -notcontains '--json') {
         $allArgs += '--json'
     }
-    & $bin @allArgs
-    exit $LASTEXITCODE
+    # kastro.exe release es una app de ventana (windows_subsystem): PowerShell solo
+    # espera a que termine, y solo rellena $LASTEXITCODE, si su salida va por un pipe.
+    # El pipe decodifica el texto, así que se fija UTF-8, que es lo que escribe Kastro.
+    $previous = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+        & $bin @allArgs | ForEach-Object { $_ }
+        $code = $LASTEXITCODE
+    } finally {
+        [Console]::OutputEncoding = $previous
+    }
+    exit $code
 }
