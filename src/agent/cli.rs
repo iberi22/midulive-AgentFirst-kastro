@@ -36,14 +36,9 @@ pub fn is_cli_invocation(args: &[String]) -> bool {
     let Some(first) = args.get(1) else {
         return false;
     };
-    if first == "--import-obs" || first == "import-obs" || first == "--selftest" {
-        return true;
-    }
-    // Flags de GUI permitidos por `Shell::new` (`--settings`, `--stream`, `--record`).
-    if first.starts_with("--settings") || first == "--stream" || first == "--record" {
-        return false;
-    }
-    CLI_COMMANDS.contains(&first.as_str()) || first.starts_with('-')
+    // Solo los flags de GUI de `Shell::new` (`--settings`, `--stream`, `--record`)
+    // abren la ventana: lo demás es CLI, incluido un comando mal escrito.
+    !(first.starts_with("--settings") || first == "--stream" || first == "--record")
 }
 
 pub fn try_run(args: &[String]) -> Option<i32> {
@@ -78,19 +73,26 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     }
 
     if !CLI_COMMANDS.contains(&first.as_str()) {
-        if first.starts_with('-') {
-            let err = AgentResponse::err(
-                EXIT_USAGE,
-                "unknown_flag",
-                format!(
-                    "Opción desconocida '{first}'. Usa `kastro --help` o `kastro schema --json`."
-                ),
-                None,
-            );
-            emit(&err, json_mode);
-            return Some(EXIT_USAGE);
+        // `--selftest` lo atiende `main` después de esta función.
+        if args.iter().any(|a| a == "--selftest") {
+            return None;
         }
-        return None;
+        // Un comando mal escrito nunca abre la GUI: dejaría colgado al agente.
+        let (code, what) = if first.starts_with('-') {
+            ("unknown_flag", "Opción desconocida")
+        } else {
+            ("unknown_command", "Comando desconocido")
+        };
+        let err = AgentResponse::err(
+            EXIT_USAGE,
+            code,
+            format!(
+                "{what} '{first}'. Usa `kastro --help` o `kastro schema --json`."
+            ),
+            None,
+        );
+        emit(&err, json_mode);
+        return Some(EXIT_USAGE);
     }
 
     let cleaned: Vec<String> = args[1..]
@@ -1287,6 +1289,22 @@ mod tests {
             .collect();
         let err = parse_request(&args).unwrap_err();
         assert_eq!(err.exit_code, EXIT_USAGE);
+    }
+
+    #[test]
+    fn unknown_commands_fail_instead_of_opening_the_gui() {
+        let run = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+            (is_cli_invocation(&args), try_run(&args))
+        };
+        assert_eq!(run(&["kastro", "nope"]), (true, Some(EXIT_USAGE)));
+        assert_eq!(
+            run(&["kastro", "--nope", "--json"]),
+            (true, Some(EXIT_USAGE))
+        );
+        assert_eq!(run(&["kastro"]), (false, None));
+        assert_eq!(run(&["kastro", "--settings=2"]), (false, None));
+        assert_eq!(run(&["kastro", "--selftest"]), (true, None));
     }
 
     #[test]
