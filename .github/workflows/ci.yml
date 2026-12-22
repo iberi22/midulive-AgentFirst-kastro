@@ -114,14 +114,18 @@ jobs:
           shared-key: macos-test
       # `lee_el_uso_de_gpu` necesita una GPU física: la VM de GitHub no publica las
       # estadísticas de IOAccelerator. En Windows y en un Mac real sí se ejecuta.
-      # `multitrack_end_to_end` codifica tres pistas en tiempo real y mide sus tiempos:
-      # va en su propio paso, sin el resto de tests compitiendo por la CPU.
+      # `multitrack_end_to_end` y `resync_button_…` emiten en tiempo real y miden sus
+      # tiempos: van en su propio paso, de uno en uno, sin el resto compitiendo por la CPU.
       - name: Tests
         run: >-
           cargo test -p midulive --locked --
           --skip engine::gpu::tests::lee_el_uso_de_gpu
           --skip engine::core::enhanced_session::tests::multitrack_end_to_end
-      - name: Tests (multipista en tiempo real, aislado)
+          --skip ui::ui_tests::resync_button_realigns_a_running_broadcast_twice
+      - name: Tests (tiempo real, aislados)
+        if: ${{ !cancelled() }}
         run: >-
           cargo test -p midulive --locked --
-          --exact engine::core::enhanced_session::tests::multitrack_end_to_end
+          --exact --test-threads=1
+          engine::core::enhanced_session::tests::multitrack_end_to_end
+          ui::ui_tests::resync_button_realigns_a_running_broadcast_twice
