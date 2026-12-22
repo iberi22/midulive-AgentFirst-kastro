@@ -11,6 +11,7 @@ mod config;
 mod engine;
 mod logging;
 mod oauth;
+mod requirements;
 mod obs_import;
 mod selftest;
 mod twitch;
@@ -35,8 +36,9 @@ fn main() {
     }
     logging::init();
     log::info!(
-        "Midulive {} · macOS {} · {}",
+        "Midulive {} ({}) · macOS {} · {}",
         env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
         platform::process::sysctl_string("kern.osproductversion").unwrap_or_default(),
         platform::process::sysctl_string("machdep.cpu.brand_string").unwrap_or_default(),
     );
@@ -45,6 +47,10 @@ fn main() {
         let code = update::finish(&args);
         logging::flush();
         std::process::exit(code);
+    }
+    if !requirements::check_at_launch() {
+        logging::flush();
+        std::process::exit(1);
     }
     if flag(&args, "--import-obs") {
         std::process::exit(obs_import::cli(&args));

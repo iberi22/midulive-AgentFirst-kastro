@@ -137,13 +137,20 @@ pub fn check(current: &Version) -> Result<Option<Release>> {
     newer_release(resp.json()?, current)
 }
 
+/// La compilación de esta versión que le toca a este Mac. Quien abra la de Intel
+/// con Rosetta en Apple Silicon pasa a la nativa al actualizar.
+fn release_arch() -> &'static str {
+    let translated = || ::platform::process::sysctl_u64("sysctl.proc_translated") == Some(1);
+    if cfg!(target_arch = "aarch64") || translated() { "arm64" } else { "x86_64" }
+}
+
 fn newer_release(release: GitHubRelease, current: &Version) -> Result<Option<Release>> {
     let version = Version::parse(&release.tag_name)
         .ok_or_else(|| anyhow!(trf!("Versión no válida: {}", "Invalid version: {}", release.tag_name)))?;
     if release.draft || release.prerelease || version <= *current {
         return Ok(None);
     }
-    let zip_name = format!("Midulive-{version}-macos-arm64.zip");
+    let zip_name = format!("Midulive-{version}-macos-{}.zip", release_arch());
     let asset = |name: &str| release.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone());
     let missing = || anyhow!(trf!("La versión {version} no trae {zip_name}", "Version {version} has no {zip_name}"));
     Ok(Some(Release {
@@ -304,11 +311,18 @@ pub fn prepare(release: &Release, app: &Path, progress: &mut dyn FnMut(usize, Op
 /// notarizada por Apple.
 fn verify(app: &Path, version: &Version) -> Result<()> {
     let plist = app.join("Contents/Info.plist");
-    let found = output(Command::new("/usr/bin/plutil").args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"]).arg(plist))?;
+    let found = output(Command::new("/usr/bin/plutil").args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"]).arg(&plist))?;
     ensure!(
         Version::parse(&found).as_ref() == Some(version),
         "{}",
         trf!("La app descargada es la versión {}, no la {version}", "The downloaded app is version {}, not {version}", found.trim())
+    );
+    // Sin esto se cambiaría la app por una que este macOS no puede abrir.
+    let minimum = output(Command::new("/usr/bin/plutil").args(["-extract", crate::requirements::MINIMUM_KEY, "raw", "-o", "-"]).arg(&plist))?;
+    ensure!(
+        crate::requirements::supports(&minimum),
+        "{}",
+        trf!("Midulive {version} necesita macOS {} o posterior", "Midulive {version} requires macOS {} or later", minimum.trim())
     );
     let requirement = format!(
         "=anchor apple generic and identifier \"{BUNDLE_ID}\" \
@@ -494,11 +508,13 @@ mod tests {
 
     #[test]
     fn picks_newer_releases_with_their_zip() {
-        let zip = ["Midulive-0.4.0-macos-arm64.zip", "Midulive-0.4.0-macos-arm64.zip.sha256"];
+        let name = format!("Midulive-0.4.0-macos-{}.zip", release_arch());
+        let sha256 = format!("{name}.sha256");
+        let zip = ["Midulive-0.4.0-macos-other.zip", &name, &sha256];
         let release = newer_release(github("v0.4.0", &zip), &v("0.3.0")).unwrap().unwrap();
         assert_eq!(release.version, v("0.4.0"));
-        assert_eq!(release.zip_url, "https://example.com/Midulive-0.4.0-macos-arm64.zip");
-        assert_eq!(release.sha256_url, "https://example.com/Midulive-0.4.0-macos-arm64.zip.sha256");
+        assert_eq!(release.zip_url, format!("https://example.com/{name}"));
+        assert_eq!(release.sha256_url, format!("https://example.com/{sha256}"));
         assert_eq!(release.notes, "## New\n\n- something");
         assert!(newer_release(github("v0.4.0", &zip), &v("0.4.0")).unwrap().is_none(), "la misma");
         assert!(newer_release(github("v0.4.0", &zip), &v("0.5.0")).unwrap().is_none(), "una anterior");

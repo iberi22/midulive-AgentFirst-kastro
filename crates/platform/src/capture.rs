@@ -1010,9 +1010,7 @@ unsafe fn lock_camera_format(device: &AVCaptureDevice, canvas_height: u32, fps: 
             return;
         }
         device.setActiveFormat(&format);
-        let auto = objc2::sel!(isAutoVideoFrameRateEnabled);
-        let has_auto: bool = msg_send![device, respondsToSelector: auto];
-        if !(has_auto && device.isAutoVideoFrameRateEnabled()) {
+        if !device.isAutoVideoFrameRateEnabled() {
             device.setActiveVideoMinFrameDuration(duration);
             device.setActiveVideoMaxFrameDuration(duration);
         }

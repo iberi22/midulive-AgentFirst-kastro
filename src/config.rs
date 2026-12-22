@@ -983,7 +983,8 @@ impl Default for Effects {
     fn default() -> Self {
         Self {
             remove_background: false,
-            fast_cutout: false,
+            // Sin Neural Engine (Mac Intel) el recorte normal lo hace la GPU y pesa mucho más.
+            fast_cutout: cfg!(target_arch = "x86_64"),
             mask: Mask::None,
             radius: 32.0,
             border_width: 0.0,

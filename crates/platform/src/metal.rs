@@ -2,12 +2,12 @@
 
 use crate::cf::{as_cfdict, dict, set_i32};
 use crate::cv::PixelBuffer;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::CFRetained;
 use objc2_core_video::{CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture};
 use objc2_metal::{
-    MTLDevice, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassColorAttachmentDescriptor,
+    MTLCreateSystemDefaultDevice, MTLDevice, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassColorAttachmentDescriptor,
     MTLRenderPassDescriptor, MTLRenderPipelineColorAttachmentDescriptor, MTLRenderPipelineDescriptor,
     MTLSamplerState, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
@@ -22,6 +22,27 @@ const MAX_SAMPLER_INDEX: usize = 16;
 const MAX_INLINE_BYTES: usize = 4096;
 /// Dimensión máxima de textura 2D en Apple Silicon / macOS Metal.
 const MAX_TEXTURE_SIZE: usize = 16384;
+
+/// Una GPU del Mac.
+pub struct Gpu {
+    pub name: String,
+    /// Comparte la memoria con la CPU (Apple Silicon y las integradas).
+    pub unified_memory: bool,
+    /// Memoria que recomienda no superar, en bytes.
+    pub memory: u64,
+}
+
+/// La GPU predeterminada, que es con la que se compone.
+pub fn default_gpu() -> Option<Gpu> {
+    autoreleasepool(|_| {
+        let device = MTLCreateSystemDefaultDevice()?;
+        Some(Gpu {
+            name: device.name().to_string(),
+            unified_memory: device.hasUnifiedMemory(),
+            memory: device.recommendedMaxWorkingSetSize(),
+        })
+    })
+}
 
 /// Primer adjunto de color de un pipeline.
 pub fn pipeline_color_attachment(

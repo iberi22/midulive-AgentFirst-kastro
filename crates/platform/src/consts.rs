@@ -8,7 +8,7 @@
 #![allow(non_snake_case)]
 
 use objc2_app_kit::{NSFontDescriptorSystemDesign, NSFontWeight};
-use objc2_core_foundation::{CFRunLoopMode, CFString};
+use objc2_core_foundation::{CFRetained, CFRunLoopMode, CFString};
 
 macro_rules! statics {
     ($($krate:ident :: $name:ident : $ty:ty;)*) => {$(
@@ -18,6 +18,13 @@ macro_rules! statics {
             unsafe { $krate::$name }
         }
     )*};
+}
+
+/// `kVTCompressionPropertyKey_MaximumRealTimeFrameRate` (macOS 15), por su valor
+/// y no como símbolo: con el símbolo la app no llegaría ni a arrancar en macOS 14,
+/// donde tiene que poder avisar de que necesita macOS 15 (ver `src/requirements.rs`).
+pub fn kVTCompressionPropertyKey_MaximumRealTimeFrameRate() -> CFRetained<CFString> {
+    CFString::from_static_str("MaximumRealTimeFrameRate")
 }
 
 statics! {
@@ -89,4 +96,16 @@ statics! {
     objc2_app_kit::NSFontDescriptorSystemDesignMonospaced: &'static NSFontDescriptorSystemDesign;
     objc2_app_kit::NSFontDescriptorSystemDesignRounded: &'static NSFontDescriptorSystemDesign;
     objc2_app_kit::NSFontDescriptorSystemDesignSerif: &'static NSFontDescriptorSystemDesign;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn literal_keys_match_the_framework() {
+        // SAFETY: constante inmutable del framework, válida durante todo el proceso.
+        let exported = unsafe { objc2_video_toolbox::kVTCompressionPropertyKey_MaximumRealTimeFrameRate };
+        assert_eq!(kVTCompressionPropertyKey_MaximumRealTimeFrameRate().to_string(), exported.to_string());
+    }
 }

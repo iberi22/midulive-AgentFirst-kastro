@@ -152,7 +152,31 @@ impl Pipeline {
     /// Abre el codificador de `cfg` volcando en un reparto nuevo, que ya lleva
     /// los metadatos del flujo. Abrirlo y precalentarlo tarda: se hace fuera de
     /// `session.lock()` para no bloquear las estadísticas de la interfaz.
+    ///
+    /// En un Mac Intel el codificador por hardware depende del modelo (chip T2 o
+    /// Quick Sync). Si falta el pedido se usa el siguiente que haya, HEVC → H.264 →
+    /// software, en vez de quedarse sin emitir o sin grabar. En Apple Silicon
+    /// siempre están, y un fallo pasajero no debe dejar todo el directo por software.
     fn open(cfg: &VideoEncoderConfig, audio_kbps: u32, governed: bool) -> Result<Self> {
+        let error = match Self::open_exact(cfg, audio_kbps, governed) {
+            Err(error) if cfg!(target_arch = "x86_64") => error,
+            opened => return opened,
+        };
+        let next = match cfg.kind {
+            EncoderKind::HevcHardware => EncoderKind::H264Hardware,
+            EncoderKind::H264Hardware => EncoderKind::H264Software,
+            EncoderKind::H264Software => return Err(error),
+        };
+        log::warn!("{error:#}; se usa {}", next.label());
+        let mut pipeline = Self::open(&VideoEncoderConfig { kind: next, ..cfg.clone() }, audio_kbps, governed)?;
+        if next == EncoderKind::H264Software {
+            // Para el diagnóstico sigue siendo el de hardware, que va por CPU sin pedirlo.
+            pipeline.kind = EncoderKind::H264Hardware;
+        }
+        Ok(pipeline)
+    }
+
+    fn open_exact(cfg: &VideoEncoderConfig, audio_kbps: u32, governed: bool) -> Result<Self> {
         let info = SessionInfo {
             width: cfg.width,
             height: cfg.height,
@@ -2276,6 +2300,9 @@ fn recording_quality_uses_dedicated_high_bitrate_encoder_and_releases_cleanly() 
         cfg.output.record_dir = files.path().to_str().unwrap().to_owned();
         cfg.output.record_quality = RecordQuality::High;
         cfg.output.record_codec = codec;
+        // Un Intel sin HEVC por hardware graba en H.264.
+        let hevc = codec == RecordCodec::Hevc && crate::engine::video_encoder::hevc_available();
+        let expected_kind = if hevc { expected_kind } else { EncoderKind::H264Hardware };
 
         let (engine, _preview) = Engine::new(&cfg);
         let path = engine.start_record(&cfg).unwrap();
@@ -2285,7 +2312,7 @@ fn recording_quality_uses_dedicated_high_bitrate_encoder_and_releases_cleanly() 
             assert!(session.pipelines[0].is_none(), "no crea pipeline de emisión sólo por grabar");
             let rec = session.recording.as_ref().expect("codificador dedicado de grabación");
             assert_eq!(rec.kind, expected_kind);
-            assert_eq!(rec.info.hevc, codec == RecordCodec::Hevc);
+            assert_eq!(rec.info.hevc, hevc);
             assert_eq!(rec.info.video_kbps, RecordQuality::High.bitrate_kbps(1280, 720, 30).unwrap());
             assert!(rec.info.video_kbps > cfg.output.video_bitrate_kbps);
             assert!(rec.governor.is_none(), "el bitrate dinámico de red no debe degradar la grabación");
