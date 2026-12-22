@@ -1,12 +1,13 @@
 # Development
 
-Requires macOS 14 or later and stable Rust.
+Requires macOS 15 or later and stable Rust.
 
 ```sh
 cargo run --release          # run
 cargo fast                   # incremental development build, then run ./target/debug/midulive
 cargo test                   # tests, including UI tests in a headless window (run them in debug)
 ./scripts/bundle.sh          # build dist/Midulive.app, sign it and install it in /Applications
+./scripts/bundle.sh --intel  # build dist/x86_64/Midulive.app for Intel Macs (needs rustup target add x86_64-apple-darwin)
 ./scripts/make-icon.py       # regenerate the pixel-art icon (resources/AppIcon.icns)
 ./scripts/licenses.sh        # regenerate THIRD_PARTY_LICENSES.md after changing dependencies
 ./scripts/release.sh 0.2.0   # publish a release (see below)
@@ -40,7 +41,7 @@ Environment variables with the same names work too, at build time or at run time
 
 Releases are built and signed on the maintainer's Mac. No signing certificate or notarization key is stored on GitHub, and no CI builds releases.
 
-`release.sh` commits `chore(release): v0.2.0` and runs `scripts/package.sh`, which signs the app with the hardened runtime, notarizes it and staples the ticket. It then pushes the commit with the tag `v0.2.0` and creates the GitHub release with `Midulive-X.Y.Z-macos-arm64.zip`, its SHA-256 and notes grouped from the conventional commits since the previous tag. Last, it points the Homebrew cask in [midudev/homebrew-tap](https://github.com/midudev/homebrew-tap) (`Casks/midulive.rb`) to the new version and its SHA-256. If anything fails before the push, it undoes the release commit.
+`release.sh` commits `chore(release): v0.2.0` and runs `scripts/package.sh`, which signs the app with the hardened runtime, notarizes it and staples the ticket. It then pushes the commit with the tag `v0.2.0` and creates the GitHub release with `Midulive-X.Y.Z-macos-arm64.zip` and `Midulive-X.Y.Z-macos-x86_64.zip` (separate builds, not a universal binary), their SHA-256 and notes grouped from the conventional commits since the previous tag. Last, it points the Homebrew cask in [midudev/homebrew-tap](https://github.com/midudev/homebrew-tap) (`Casks/midulive.rb`, generated from `scripts/midulive.rb`) to the new version. If anything fails before the push, it undoes the release commit.
 
 It needs, on that Mac:
 
@@ -63,6 +64,14 @@ The installed app asks GitHub for the latest release when it opens and every 6 h
 The profile remembers the last version that opened it (`last_version`). When a newer one opens it, the app reads the notes of every release in between from GitHub and shows them as a timeline, so skipping versions loses nothing. Profiles saved before that field existed count as coming from 0.4.0. Without network, it tries again the next time.
 
 The download and verification have a network test (`cargo test -- --ignored downloads_and_verifies_the_latest_release`), and `MIDULIVE_UPDATE_FROM` (see Diagnostics) rehearses the whole update against the latest release.
+
+### Minimum macOS version
+
+The minimum is `MidulivePlatformMinimum` in `resources/Info.plist`, and the app checks it at launch (`src/requirements.rs`). `LSMinimumSystemVersion` and the binaries' deployment target stay at 14.0 on purpose: the updater in 0.4.0 doesn't check the minimum of what it installs, so on macOS 14 it would leave an app that can't open. This way it opens, explains it and offers 0.4.0. For the same reason, don't link symbols that macOS 14 lacks (see `kVTCompressionPropertyKey_MaximumRealTimeFrameRate` in `crates/platform/src/consts.rs`).
+
+### Intel Macs (beta)
+
+The Intel build shares all the code. What differs, behind `cfg!(target_arch = "x86_64")`: a missing hardware encoder falls back HEVC → H.264 → software, background removal defaults to the light cutout, and Twitch gets the real GPU. Run its tests on Apple Silicon with Rosetta: `cargo test --target x86_64-apple-darwin`. Rosetta has no hardware HEVC encoder, so it also covers that fallback, but not Intel or AMD GPUs.
 
 ## Website
 
