@@ -436,6 +436,56 @@ impl MainView {
         cx.notify();
     }
 
+    /// Aplica una orden agéntica recibida por IPC en vivo sobre la instancia activa.
+    #[cfg(not(test))]
+    pub fn apply_agent_request(
+        &mut self,
+        req: &crate::agent::service::AgentRequest,
+        cx: &mut Context<Self>,
+    ) -> crate::agent::AgentResponse {
+        let outcome = crate::agent::service::execute(&mut self.config, Some(&self.engine), req);
+        if outcome.response.ok {
+            let sync = outcome.sync;
+            if sync.scenes {
+                self.scene_changed(cx);
+            }
+            if sync.audio {
+                self.audio_changed(cx);
+            }
+            if sync.video {
+                self.video_changed(cx);
+            }
+            if sync.vertical {
+                let size = self
+                    .config
+                    .vertical
+                    .enabled
+                    .then_some((self.config.vertical.width, self.config.vertical.height));
+                self.engine.set_vertical(size);
+                self.dirty = true;
+            }
+            if sync.transition {
+                self.engine.set_transition(self.config.transition);
+                self.dirty = true;
+            }
+            if sync.stream_state {
+                self.stats = self.engine.stats();
+                if !self.stats.streaming {
+                    self.viewers = Viewers::default();
+                }
+            }
+            if sync.save {
+                self.dirty = true;
+            }
+            if let Some(banner) = outcome.banner {
+                self.set_agent_banner(banner, cx);
+            } else {
+                cx.notify();
+            }
+        }
+        outcome.response
+    }
+
     /// Ids de las cuentas atrás que siguen en marcha (en todas las escenas).
     fn running_countdowns(&self) -> Vec<u64> {
         let now = now_ms();
@@ -1851,6 +1901,8 @@ pub struct Shell {
     /// Panel de chat a la derecha del preview (alguna cuenta conectada y panel no oculto).
     show_chat: bool,
     focus: FocusHandle,
+    #[cfg(not(test))]
+    _agent_server: Option<crate::agent::ipc::AgentServer>,
     _subs: Vec<Subscription>,
 }
 
@@ -1968,6 +2020,34 @@ impl Shell {
             .detach();
         }
 
+        #[cfg(not(test))]
+        let _agent_server = match crate::agent::ipc::AgentServer::start() {
+            Ok((server, rx)) => {
+                let main_ipc = main.clone();
+                cx.spawn_in(window, async move |_, cx| {
+                    while let Ok(job) = rx.recv().await {
+                        let resp = main_ipc
+                            .update(cx, |m, cx| m.apply_agent_request(&job.request, cx))
+                            .unwrap_or_else(|_| {
+                                crate::agent::AgentResponse::err(
+                                    crate::agent::EXIT_OWNER,
+                                    "owner_unavailable",
+                                    "La ventana principal ya no está disponible.",
+                                    None,
+                                )
+                            });
+                        let _ = job.reply.send(resp);
+                    }
+                })
+                .detach();
+                Some(server)
+            }
+            Err(e) => {
+                log::warn!("No se pudo iniciar Agent IPC: {e}");
+                None
+            }
+        };
+
         Self {
             close_state: CloseState::Open,
             main,
@@ -1980,6 +2060,8 @@ impl Shell {
             chat_panel,
             show_chat,
             focus,
+            #[cfg(not(test))]
+            _agent_server,
             _subs,
         }
     }
