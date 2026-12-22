@@ -1417,8 +1417,10 @@ impl Engine {
             config.output.video_bitrate_kbps,
             config.output.audio_bitrate_kbps,
         );
-        if let Some(dest) = enhanced.first() {
-            self.start_enhanced(dest, config);
+        if let Some(dest) = enhanced.first()
+            && let Err(e) = self.start_enhanced(dest, config)
+        {
+            log::warn!("{}: {e:#}", dest.name);
         }
         Ok(())
     }
@@ -1459,8 +1461,7 @@ impl Engine {
         }
         let dest = &dest.for_stream();
         if dest.uses_enhanced(config) {
-            self.start_enhanced(dest, config);
-            return Ok(());
+            return self.start_enhanced(dest, config);
         }
         self.add_regular_destination(dest, config)
     }
@@ -1686,7 +1687,7 @@ impl Engine {
             ..Stats::default()
         };
         let session = inner.session.lock();
-        self.enhanced_stats(session.as_ref(), &mut stats);
+        let preparing = self.enhanced_stats(session.as_ref(), &mut stats);
         if let Some(session) = session.as_ref() {
             for (canvas, pipeline) in Canvas::ALL.into_iter().zip(&session.pipelines) {
                 let Some(pipeline) = pipeline else { continue };
@@ -1720,6 +1721,9 @@ impl Engine {
             }
         }
         drop(session);
+        if let Some(id) = preparing {
+            stats.add_pending(id);
+        }
         stats.record_error = inner.last_record_error.lock().lock().clone();
         let (cpu, mem) = inner.cpu.lock().sample();
         stats.cpu_percent = cpu;

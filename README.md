@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/iberi22/midulive-AgentFirst/releases/latest"><b>Download for macOS & Windows</b></a>
+  <a href="https://github.com/iberi22/midulive-AgentFirst-kastro/releases/latest"><b>Download for macOS & Windows</b></a>
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/iberi22/midulive-AgentFirst/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/iberi22/midulive-AgentFirst-kastro/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/iberi22/midulive-AgentFirst-kastro/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue.svg"></a>
 </p>
 
@@ -58,7 +58,7 @@ Video never touches the CPU: capture, compositing (Metal), preview and hardware 
 
 ### macOS
 
-1. Download the latest `Kastro-…-macos-arm64.zip` from [Releases](https://github.com/iberi22/midulive-AgentFirst/releases/latest).
+1. Download the latest `Kastro-…-macos-arm64.zip` from [Releases](https://github.com/iberi22/midulive-AgentFirst-kastro/releases/latest).
 2. Unzip it and move **Kastro** to Applications.
 3. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
@@ -67,7 +67,7 @@ Requires macOS 14 or later on Apple Silicon.
 ### Windows
 
 Download `Kastro-<version>-windows-x64.zip` from this fork's
-[Releases](https://github.com/iberi22/midulive-AgentFirst/releases), unzip it
+[Releases](https://github.com/iberi22/midulive-AgentFirst-kastro/releases), unzip it
 anywhere and run `kastro.exe`. Fork builds are unsigned for now, so
 SmartScreen may warn on first launch (**More info → Run anyway**).
 

@@ -22,7 +22,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Repositorio de GitHub del que salen las versiones.
-pub const REPO: &str = "iberi22/midulive-AgentFirst";
+pub const REPO: &str = "iberi22/midulive-AgentFirst-kastro";
 #[cfg(not(windows))]
 const BUNDLE_ID: &str = "io.github.iberi22.kastro";
 /// Equipo del certificado «Developer ID Application» que firma las versiones.

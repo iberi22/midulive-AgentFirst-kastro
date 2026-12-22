@@ -117,15 +117,16 @@ impl Session {
 }
 
 impl Shared {
-    /// Si `id` seguía esperando su configuración en la emisión `generation`,
-    /// deja de esperar y devuelve `true`.
-    fn take_pending(&self, id: u64, generation: u64) -> bool {
+    /// Si `id` sigue esperando su configuración en la emisión `generation`.
+    fn is_pending(&self, id: u64, generation: u64) -> bool {
+        *self.pending.lock() == Some(id) && self.generation.load(Ordering::Acquire) == generation
+    }
+
+    /// `id` ya está instalado (o no se ha podido): deja de esperar.
+    fn finish(&self, id: u64) {
         let mut pending = self.pending.lock();
-        if *pending == Some(id) && self.generation.load(Ordering::Acquire) == generation {
+        if *pending == Some(id) {
             *pending = None;
-            true
-        } else {
-            false
         }
     }
 
@@ -172,7 +173,8 @@ fn canvases(dest: &Destination, config: &Config, fps: u32) -> Vec<CanvasInfo> {
 impl Engine {
     /// Empieza a emitir a `dest` con Enhanced Broadcasting. La configuración se
     /// pide en otro hilo; mientras, el destino aparece como «conectando».
-    pub(super) fn start_enhanced(&self, dest: &Destination, config: &Config) {
+    /// Sólo falla si no se puede crear ese hilo.
+    pub(super) fn start_enhanced(&self, dest: &Destination, config: &Config) -> Result<()> {
         let shared = &self.inner.enhanced;
         *shared.pending.lock() = Some(dest.id);
         *shared.state.lock() = Some(EnhancedState::Preparing);
@@ -204,9 +206,13 @@ impl Engine {
                 engine.install_enhanced(&dest, &config, plan, generation);
             });
         if let Err(e) = spawned {
-            log::warn!("No se pudo lanzar Enhanced Broadcasting: {e}");
             self.inner.enhanced.cancel(id);
+            return Err(e).context(tr(
+                "No se pudo lanzar Enhanced Broadcasting",
+                "Could not start Enhanced Broadcasting",
+            ));
         }
+        Ok(())
     }
 
     fn install_enhanced(
@@ -216,11 +222,19 @@ impl Engine {
         plan: Result<Plan>,
         generation: u64,
     ) {
+        // `stop_stream` y `remove_enhanced` esperan a que termine la instalación.
         let _install = self.inner.enhanced.installing.lock();
         // Se detuvo la emisión o se quitó el destino mientras tanto.
-        if !self.inner.enhanced.take_pending(dest.id, generation) {
+        if !self.inner.enhanced.is_pending(dest.id, generation) {
             return;
         }
+        self.install_pending(dest, config, plan);
+        // Hasta aquí consta como «conectando»: crear los codificadores tarda, y
+        // quien consulte las estadísticas tiene que saber que va a emitir.
+        self.inner.enhanced.finish(dest.id);
+    }
+
+    fn install_pending(&self, dest: &Destination, config: &Config, plan: Result<Plan>) {
         let built = plan.and_then(|plan| {
             self.build_enhanced(dest, config, &plan)?;
             Ok(plan)
@@ -232,9 +246,6 @@ impl Engine {
                     summary: plan.summary(),
                     warning: plan.warning,
                 });
-                if self.inner.enhanced.generation.load(Ordering::Acquire) != generation {
-                    self.remove_destination(dest.id);
-                }
                 return;
             }
             Err(error) => {
@@ -270,10 +281,6 @@ impl Engine {
         };
         if let Err(e) = added {
             log::warn!("{}: {e:#}", dest.name);
-        }
-        // Si la emisión se detuvo justo ahora, no se deja nada en marcha.
-        if self.inner.enhanced.generation.load(Ordering::Acquire) != generation {
-            self.remove_destination(dest.id);
         }
     }
 
@@ -424,6 +431,8 @@ impl Engine {
                 return;
             }
             let revived = (e.dest.clone(), e.config.clone());
+            // Antes de soltar la sesión: el destino no desaparece de las estadísticas.
+            *self.inner.enhanced.pending.lock() = Some(e.dest_id);
             session.stop_enhanced();
             // Si no, el compositor seguiría codificando con las calidades
             // retiradas (su salida ya no va a ninguna parte).
@@ -434,7 +443,9 @@ impl Engine {
             "{}: la conexión no se recuperó; se vuelve a pedir la configuración a Twitch",
             dest.name
         );
-        self.start_enhanced(&dest, &config);
+        if let Err(e) = self.start_enhanced(&dest, &config) {
+            log::warn!("{}: {e:#}", dest.name);
+        }
     }
 
     /// Quita Twitch con Enhanced Broadcasting si es `id`. `true` si lo era.
@@ -456,8 +467,13 @@ impl Engine {
         true
     }
 
-    /// Destinos, codificadores y estado de Enhanced Broadcasting para las estadísticas.
-    pub(super) fn enhanced_stats(&self, session: Option<&Session>, stats: &mut Stats) {
+    /// Destinos, codificadores y estado de Enhanced Broadcasting para las
+    /// estadísticas. Devuelve el destino que aún se está preparando.
+    pub(super) fn enhanced_stats(
+        &self,
+        session: Option<&Session>,
+        stats: &mut Stats,
+    ) -> Option<u64> {
         if let Some(e) = session.and_then(|s| s.enhanced.as_ref()) {
             for t in &e.tracks {
                 stats.add_encoder(
@@ -471,16 +487,24 @@ impl Engine {
                 stats.add_destinations(b);
             }
         }
-        if let Some(id) = *self.inner.enhanced.pending.lock() {
-            stats.dests.push(DestStats {
-                id,
-                state: Some(DestState::Connecting),
-                kbps: 0,
-                dropped_frames: 0,
-                total_frames: 0,
-            });
-        }
         stats.enhanced = self.inner.enhanced.state.lock().clone();
+        *self.inner.enhanced.pending.lock()
+    }
+}
+
+impl Stats {
+    /// El destino que se prepara, salvo que ya conste por su propia conexión.
+    pub(super) fn add_pending(&mut self, id: u64) {
+        if self.dests.iter().any(|d| d.id == id) {
+            return;
+        }
+        self.dests.push(DestStats {
+            id,
+            state: Some(DestState::Connecting),
+            kbps: 0,
+            dropped_frames: 0,
+            total_frames: 0,
+        });
     }
 }
 
@@ -1304,6 +1328,37 @@ pub(super) mod tests {
         engine.install_enhanced(&dest, &config, Err(anyhow::anyhow!("tarde")), generation);
         assert!(engine.inner.session.lock().is_none());
         assert!(engine.stats().dests.is_empty());
+        engine.shutdown();
+    }
+
+    /// Mientras se crean los codificadores el destino sigue constando, y quitarlo
+    /// entonces espera a la instalación y no deja nada en marcha.
+    #[test]
+    fn remove_while_installing() {
+        let config = stream_config();
+        let (engine, _preview) = Engine::new(&config);
+        let mut dest = Destination::new(Platform::Twitch);
+        // Puerto local sin servidor: nada sale de esta máquina.
+        (dest.server, dest.key) = ("rtmp://127.0.0.1:1/app".into(), "k".into());
+        *engine.inner.stream_started.lock() = Some(Instant::now());
+        // Con este lock la instalación se queda parada antes de crear nada.
+        let init = engine.inner.pipeline_init.lock();
+        engine.start_enhanced(&dest, &config).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while engine.inner.enhanced.installing.try_lock().is_some() {
+            assert!(Instant::now() < deadline, "la instalación no empieza");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let listed = engine.stats().dests;
+        drop(init);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, dest.id);
+        assert_eq!(listed[0].state, Some(DestState::Connecting));
+        engine.remove_destination(dest.id);
+        assert!(engine.stats().dests.is_empty());
+        assert!(engine.inner.session.lock().is_none());
+        engine.stop_stream();
         engine.shutdown();
     }
 

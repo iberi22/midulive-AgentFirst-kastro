@@ -13,6 +13,7 @@ extern crate platform_windows as platform;
 
 #[macro_use]
 mod i18n;
+mod agent;
 mod config;
 mod engine;
 mod logging;
@@ -53,8 +54,11 @@ fn main() {
     }
     // The command line modes print to the terminal that started them.
     #[cfg(windows)]
-    if std::env::args().any(|a| a == "--selftest" || a == "--import-obs" || a == "import-obs") {
-        platform::process::attach_parent_console();
+    {
+        let raw_args: Vec<String> = std::env::args().collect();
+        if agent::is_cli_invocation(&raw_args) {
+            platform::process::attach_parent_console();
+        }
     }
     logging::init();
     // A panic is logged by the hook; a native crash (access violation in a
@@ -78,6 +82,10 @@ fn main() {
     }
     if flag(&args, "--import-obs") || args.get(1).is_some_and(|a| a == "import-obs") {
         std::process::exit(obs_import::cli(&args));
+    }
+    if let Some(code) = agent::try_cli(&args) {
+        logging::flush();
+        std::process::exit(code);
     }
     if flag(&args, "--selftest") {
         // La prueba corre en un hilo; el principal atiende el run loop como en la app real

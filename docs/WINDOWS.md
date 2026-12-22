@@ -18,7 +18,7 @@ needs to be compiled on your machine.
 ## Install
 
 1. Download `Kastro-<version>-windows-x64.zip` from
-   [Releases](https://github.com/iberi22/midulive-AgentFirst/releases).
+   [Releases](https://github.com/iberi22/midulive-AgentFirst-kastro/releases).
 2. Unzip it anywhere (e.g. `%LOCALAPPDATA%\Programs\Kastro`) and run
    `kastro.exe`.
 3. Because this fork's binaries are not Authenticode-signed yet, Windows

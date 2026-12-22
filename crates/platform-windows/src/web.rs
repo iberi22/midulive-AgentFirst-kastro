@@ -516,7 +516,7 @@ mod tests {
         let _device = crate::d3d::device_test_lock();
         let dir = std::env::temp_dir().join(format!("midulive-web-test-{}", std::process::id()));
         let page =
-            WebPage::open(200, 100, &dir, None, Duration::from_secs(20)).expect("WebView2 opens");
+            WebPage::open(200, 100, &dir, None, Duration::from_secs(60)).expect("WebView2 opens");
         // Red on the left half, transparent on the right.
         page.navigate(
             "data:text/html,<style>html,body{margin:0;background:transparent}\

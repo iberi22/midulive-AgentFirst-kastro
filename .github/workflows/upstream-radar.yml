@@ -1,0 +1,101 @@
+name: Upstream radar (read-only)
+
+# Revisa una vez por semana si `midudev/midulive` publicó commits nuevos y
+# mantiene un ÚNICO issue de seguimiento para evaluación / cherry-pick manual
+# o asistido por agentes. Nunca intenta `git merge` ni abre PRs conflictivos.
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Máximo de commits recientes del upstream a listar"
+        type: string
+        default: "25"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-radar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    name: revisar commits upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      UPSTREAM_URL: https://github.com/midudev/midulive.git
+      LIMIT: ${{ inputs.limit || '25' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Comparar upstream/main (solo lectura)
+        id: scan
+        run: |
+          set -euo pipefail
+          git remote add upstream "$UPSTREAM_URL" || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch --depth=200 upstream main
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          UPSTREAM_SHORT=$(git rev-parse --short upstream/main)
+          echo "sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
+
+          BASE=$(git merge-base HEAD upstream/main 2>/dev/null || true)
+          if [ -n "$BASE" ]; then
+            COUNT=$(git rev-list --count "$BASE"..upstream/main)
+            git log --no-merges --pretty='- `%h` (%ad) %s' --date=short -n "$LIMIT" "$BASE"..upstream/main > commits.md
+          else
+            COUNT="detached"
+            git log --no-merges --pretty='- `%h` (%ad) %s' --date=short -n "$LIMIT" upstream/main > commits.md
+          fi
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+      - name: Actualizar issue único de radar
+        run: |
+          set -euo pipefail
+          gh label create upstream-radar --force --color 0e8a16 --description "Seguimiento semanal de solo lectura de midudev/midulive" >/dev/null 2>&1 || true
+          OPEN_NUM=$(gh issue list --label upstream-radar --state open --limit 1 --json number --jq '.[0].number // ""')
+          MARKER="<!-- upstream-sha:${{ steps.scan.outputs.sha }} limit:$LIMIT -->"
+
+          if [ -n "$OPEN_NUM" ]; then
+            CURRENT_BODY=$(gh issue view "$OPEN_NUM" --json body --jq '.body')
+            if printf '%s' "$CURRENT_BODY" | grep -Fq "$MARKER"; then
+              echo "Issue #$OPEN_NUM ya refleja upstream ${{ steps.scan.outputs.short }}; sin cambios."
+              exit 0
+            fi
+          fi
+
+          {
+            echo "$MARKER"
+            echo "Seguimiento de **solo lectura** de \`midudev/midulive\` (Kastro opera como repo independiente; sin auto-merge)."
+            echo
+            echo "- Último commit en \`midudev/midulive@main\`: \`${{ steps.scan.outputs.short }}\` (\`${{ steps.scan.outputs.sha }}\`)"
+            echo "- Commits desde ancestro común: \`${{ steps.scan.outputs.count }}\`"
+            echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "## Commits recientes en upstream (top $LIMIT)"
+            echo
+            cat commits.md
+            echo
+            echo "## Guía para agente de mantenimiento"
+            echo "- Revisar únicamente fixes portables (RTMP/FLV, Twitch/YouTube API, compositor, bugs de config)."
+            echo "- Ignorar cambios exclusivos de macOS o branding de Midulive."
+            echo "- Si algo aporta valor, portar con \`git cherry-pick\` en una rama \`agent/cherry-pick-<tema>\` y validar en CI."
+          } > radar-body.md
+
+          if [ -n "$OPEN_NUM" ]; then
+            gh issue edit "$OPEN_NUM" --body-file radar-body.md
+            echo "Issue #$OPEN_NUM actualizado con upstream ${{ steps.scan.outputs.short }}."
+          else
+            gh issue create \
+              --title "Upstream radar: midudev/midulive" \
+              --label upstream-radar \
+              --body-file radar-body.md
+          fi
