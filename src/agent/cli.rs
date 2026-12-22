@@ -86,9 +86,7 @@ pub fn try_run(args: &[String]) -> Option<i32> {
         let err = AgentResponse::err(
             EXIT_USAGE,
             code,
-            format!(
-                "{what} '{first}'. Usa `kastro --help` o `kastro schema --json`."
-            ),
+            format!("{what} '{first}'. Usa `kastro --help` o `kastro schema --json`."),
             None,
         );
         emit(&err, json_mode);
