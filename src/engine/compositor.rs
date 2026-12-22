@@ -336,6 +336,14 @@ impl Uniforms {
             self.decode[2] = 255.0 / 224.0;
         }
     }
+
+    /// ¿Es un vídeo opaco que cubre todo el destino? NV12 no lleva alfa: sin forma,
+    /// máscara ni sombra, sustituye cada píxel. Un BGRA puede ser transparente.
+    fn hides_what_is_below(&self) -> bool {
+        let [x0, y0, x1, y1] = self.rect;
+        self.modes[0] == 2 && self.decode[3] >= 1.0 && self.fx[..3] == [0; 3]
+            && x0 <= -1.0 && y0 >= 1.0 && x1 >= 1.0 && y1 <= -1.0
+    }
 }
 
 #[derive(Clone)]
@@ -1609,6 +1617,11 @@ impl Compositor {
             }
         }
 
+        // Con las texturas ya listas: si a la capa que tapa le fallara la suya, se
+        // seguiría viendo lo que hay debajo.
+        if let Some(cover) = prepared.iter().rposition(|(uniforms, ..)| uniforms.hides_what_is_below()) {
+            prepared.drain(..cover);
+        }
         self.reduce_strong_downscales(&mut prepared, command)?;
 
         let flags = (target.matrix == ColorMatrix::Bt709) as i32 | ((target.video_range as i32) << 1);
@@ -2912,6 +2925,69 @@ mod preview_tests {
                     }
                 }
             }
+        });
+    }
+
+    /// Un frame NV12 con franjas de colores, como el de una cámara o un vídeo.
+    fn striped_frame(comp: &mut Compositor, size: (u32, u32), colors: [u32; 3]) -> PixelBuffer {
+        comp.set_canvas(size.0, size.1);
+        let mut scene = Scene::new("Franjas");
+        for (i, rgb) in colors.into_iter().enumerate() {
+            let mut source = Source::new("Franja", SourceKind::Color { rgb }, size);
+            source.set_rect((i as f32 * size.0 as f32 / 3.0, 0.0, size.0 as f32 / 3.0, size.1 as f32));
+            scene.sources.push(source);
+        }
+        let layers = comp.compose(&scene, |_| None);
+        comp.render(&layers, Target::Program).unwrap()
+    }
+
+    #[test]
+    fn opaque_video_hides_the_layers_below_only_when_it_covers_them() {
+        objc2::rc::autoreleasepool(|_| {
+            let mut comp = Compositor::new(MetalResources::prepare().expect("Metal"));
+            let below = striped_frame(&mut comp, (384, 256), [0xffffff, 0x20ff40, 0xff2010]);
+            let above = striped_frame(&mut comp, (96, 64), [0x102030, 0x3040a0, 0x000000]);
+            comp.set_canvas(96, 64);
+            let below = comp.full_layer(below, 1.0);
+            let cover = comp.full_layer(above, 1.0);
+            for target in [Target::Program, Target::Preview(64, 40)] {
+                let mut render = |layers: &[Layer]| nv12_pixels(&comp.render(layers, target).unwrap());
+                assert!(render(&[below.clone(), cover.clone()]) == render(std::slice::from_ref(&cover)), "{target:?}");
+                let shape = Shape { w: 96.0, h: 64.0, radius: 20.0, border: 0.0, border_rgb: 0 };
+                for (label, layer) in [
+                    ("translúcida", Layer { opacity: 0.6, ..cover.clone() }),
+                    ("más estrecha", Layer { w: 90.0, ..cover.clone() }),
+                    ("desplazada", Layer { y: 4.0, ..cover.clone() }),
+                    ("redondeada", Layer { fx: LayerFx { shape: Some(shape), ..LayerFx::default() }, ..cover.clone() }),
+                ] {
+                    assert!(render(&[below.clone(), layer.clone()]) != render(&[layer]), "{label} {target:?}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "medición de rendimiento"]
+    fn hidden_layers_gpu_cost() {
+        objc2::rc::autoreleasepool(|_| {
+            let mut comp = Compositor::new(MetalResources::prepare().expect("Metal"));
+            let camera = striped_frame(&mut comp, (3840, 2160), [0xffffff, 0x20ff40, 0xff2010]);
+            let screen = striped_frame(&mut comp, (1920, 1080), [0x102030, 0x3040a0, 0x000000]);
+            comp.set_canvas(1920, 1080);
+            let (camera, screen) = (comp.full_layer(camera, 1.0), comp.full_layer(screen, 1.0));
+            MEASURE_METAL.store(true, Relaxed);
+            for (label, layers) in [
+                ("sólo la de arriba", vec![screen.clone()]),
+                ("tapada", vec![camera.clone(), screen.clone()]),
+                ("casi tapada", vec![camera, Layer { w: 1919.0, ..screen }]),
+            ] {
+                let start = METAL_NS.load(Relaxed);
+                for _ in 0..300 {
+                    comp.render(&layers, Target::Program).unwrap();
+                }
+                println!("{label}: {:.3} ms de GPU por frame", (METAL_NS.load(Relaxed) - start) as f64 / 300e6);
+            }
+            MEASURE_METAL.store(false, Relaxed);
         });
     }
 
