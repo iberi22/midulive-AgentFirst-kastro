@@ -100,9 +100,9 @@
         "description": "A native macOS live streaming and multistreaming app written in Rust using Metal and VideoToolbox. Stream simultaneously to YouTube, Twitch, Kick, TikTok, Instagram, X, Facebook, LinkedIn and custom RTMP servers with a horizontal 16:9 and vertical 9:16 canvas.",
         "applicationCategory": "MultimediaApplication",
         "applicationSubCategory": "Live Streaming Software",
-        "operatingSystem": "macOS 14 or later (Apple Silicon)",
-        "processorRequirements": "Apple Silicon (M1, M2, M3, M4)",
-        "softwareVersion": "0.4.0",
+        "operatingSystem": "macOS 15 or later",
+        "processorRequirements": "Apple Silicon, or Intel (beta)",
+        "softwareVersion": "0.5.0",
         "inLanguage": ["en", "es"],
         "isAccessibleForFree": true,
         "license": "https://github.com/midudev/midulive/blob/main/LICENSE",
@@ -147,7 +147,7 @@
             "name": "Is Midulive a free alternative to OBS Studio for macOS?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Midulive is completely free and open source under the GPL-3.0 license. It is built specifically for macOS on Apple Silicon with multistreaming, vertical streaming, unified chat and background removal built in—no paid plugins or cloud relays needed."
+              "text": "Yes. Midulive is completely free and open source under the GPL-3.0 license. It is built specifically for macOS with multistreaming, vertical streaming, unified chat and background removal built in—no paid plugins or cloud relays needed."
             }
           },
           {
@@ -179,7 +179,7 @@
             "name": "What Mac and macOS version does Midulive require?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Midulive requires macOS 14 (Sonoma) or later on an Apple Silicon Mac (M1, M2, M3 or M4 series). You can install it with Homebrew (brew install --cask midudev/tap/midulive) or download the signed and notarized app from GitHub Releases."
+              "text": "Midulive requires macOS 15 (Sequoia) or later. It is made for Apple Silicon Macs, and there is a separate beta version for Intel Macs: record a test before going live with it. On macOS 14 you can keep using Midulive 0.4.0. You can install it with Homebrew (brew install --cask midudev/tap/midulive) or download the signed and notarized app from GitHub Releases."
             }
           },
           {
@@ -266,10 +266,11 @@
           <span class="sr" role="status" data-copy-status></span>
         </div>
         <ul class="facts">
-          <li>Version <span data-version>0.4.0</span></li>
-          <li>macOS 14+ on Apple Silicon</li>
+          <li>Version <span data-version>0.5.0</span></li>
+          <li>macOS 15+ on Apple Silicon</li>
           <li>Free and open source (GPL-3.0)</li>
         </ul>
+        <p class="intel"><span class="beta">Beta</span> On an Intel Mac? <a data-download-intel href="https://github.com/midudev/midulive/releases/latest">Download the Intel version</a></p>
       </div>
     </section>
 
@@ -374,7 +375,7 @@
       <div class="faq-list" data-reveal>
         <details class="faq-item">
           <summary><h3>Is Midulive a free alternative to OBS Studio for macOS?</h3></summary>
-          <p>Yes. Midulive is completely free and open source under the GPL-3.0 license. It is built specifically for macOS on Apple Silicon with multistreaming, vertical streaming, unified chat and background removal built in—no paid plugins or cloud relays needed.</p>
+          <p>Yes. Midulive is completely free and open source under the GPL-3.0 license. It is built specifically for macOS with multistreaming, vertical streaming, unified chat and background removal built in—no paid plugins or cloud relays needed.</p>
         </details>
         <details class="faq-item">
           <summary><h3>How does multistreaming work without doubling CPU usage?</h3></summary>
@@ -390,7 +391,7 @@
         </details>
         <details class="faq-item">
           <summary><h3>What Mac and macOS version does Midulive require?</h3></summary>
-          <p>Midulive requires macOS 14 (Sonoma) or later on an Apple Silicon Mac (M1, M2, M3 or M4 series). You can install it with Homebrew (<code>brew install --cask midudev/tap/midulive</code>) or download the signed and notarized app from GitHub Releases.</p>
+          <p>Midulive requires macOS 15 (Sequoia) or later. It is made for Apple Silicon Macs, and there is a separate beta version for Intel Macs: record a test before going live with it. On macOS 14 you can keep using Midulive 0.4.0. You can install it with Homebrew (<code>brew install --cask midudev/tap/midulive</code>) or download the signed and notarized app from GitHub Releases.</p>
         </details>
         <details class="faq-item">
           <summary><h3>Why does Midulive use less CPU, memory and GPU than OBS?</h3></summary>

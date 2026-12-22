@@ -12,13 +12,15 @@ if (header) {
   updateHeader();
 }
 
-// Enlace directo al zip de la última versión y su número. Si GitHub no
+// Enlaces directos a los zips de la última versión (Apple Silicon e Intel) y su número. Si GitHub no
 // responde, se quedan los enlaces a la página de la última release.
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
   .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
   .then((release) => {
-    const zip = release.assets?.find((a) => a.name.endsWith("-macos-arm64.zip"));
-    if (zip) for (const a of document.querySelectorAll("[data-download]")) a.href = zip.browser_download_url;
+    for (const [arch, links] of [["arm64", "[data-download]"], ["x86_64", "[data-download-intel]"]]) {
+      const zip = release.assets?.find((a) => a.name.endsWith(`-macos-${arch}.zip`));
+      if (zip) for (const a of document.querySelectorAll(links)) a.href = zip.browser_download_url;
+    }
     const versionEl = document.querySelector("[data-version]");
     if (versionEl && release.tag_name) versionEl.textContent = release.tag_name.replace(/^v/, "");
   })
