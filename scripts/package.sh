@@ -115,7 +115,7 @@ brew install --cask midudev/tap/midulive
 
 Requires macOS 15 or later. On macOS 14, stay on [Midulive 0.4.0](https://github.com/midudev/midulive/releases/tag/v0.4.0).
 
-The Intel build is a **beta**: it hasn't been tested on every Intel Mac, so record a test before going live and [report any problem](https://github.com/midudev/midulive/issues).
+The Intel build is a **beta**: so far it has only been tested with Rosetta on Apple Silicon, not on a real Intel Mac. Record a test before going live and [report any problem](https://github.com/midudev/midulive/issues).
 EOF
 
 for arch in $ARCHS; do echo "Paquete: $(zip_of "$arch")"; done

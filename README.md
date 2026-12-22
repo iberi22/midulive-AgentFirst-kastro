@@ -65,7 +65,7 @@ Or by hand:
 Requires macOS 15 or later. On macOS 14, use [Midulive 0.4.0](https://github.com/midudev/midulive/releases/tag/v0.4.0).
 
 > [!WARNING]
-> The Intel version is a **beta**. It passes the test suite under Rosetta, but it hasn't been tested on every Intel Mac. Record a test before going live and [report any problem](https://github.com/midudev/midulive/issues). Without a hardware encoder it falls back to the CPU, and background removal is heavier because there is no Neural Engine.
+> The Intel version is a **beta**. So far it has only been tested with Rosetta on Apple Silicon, not on a real Intel Mac. Record a test before going live and [report any problem](https://github.com/midudev/midulive/issues). Without a hardware encoder it falls back to the CPU, and background removal is heavier because there is no Neural Engine.
 
 ## Build from source
 
