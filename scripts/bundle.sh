@@ -14,6 +14,7 @@
 #
 #   ./scripts/bundle.sh              compila, firma e instala
 #   ./scripts/bundle.sh --no-install sólo genera dist/Midulive.app
+#   ./scripts/bundle.sh --intel      sólo genera dist/x86_64/Midulive.app, para Mac Intel (beta)
 #   ./scripts/bundle.sh --pending    instala ya lo pendiente, si Midulive está cerrada
 set -eu
 cd "$(dirname "$0")/.."
@@ -111,14 +112,25 @@ esac
 
 INSTALL=1
 [ "${1:-}" = "--no-install" ] && INSTALL=0
+BINARY=target/release/midulive
 
-cargo build --release
+# El mínimo de los binarios es 14.0, no 15.0: en macOS 14 tienen que arrancar para
+# poder avisar (ver src/requirements.rs). Sin fijarlo, el de Intel saldría para 10.12.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+if [ "${1:-}" = "--intel" ]; then
+	INSTALL=0
+	APP=dist/x86_64/Midulive.app
+	BINARY=target/x86_64-apple-darwin/release/midulive
+	cargo build --locked --release --target x86_64-apple-darwin
+else
+	cargo build --release
+fi
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/midulive "$APP/Contents/MacOS/midulive"
+cp "$BINARY" "$APP/Contents/MacOS/midulive"
 cp resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
