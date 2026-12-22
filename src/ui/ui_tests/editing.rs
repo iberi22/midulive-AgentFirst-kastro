@@ -1,6 +1,6 @@
 //! Deshacer y rehacer, copiar y pegar, y columnas redimensionables del panel inferior.
 
-use super::{frame, open, test_config};
+use super::{frame, open, open_shell, test_config};
 use crate::config::{MouseAction, MouseBinding, SourceKind};
 use crate::ui::test_support;
 use gpui_kit::{AppContext as _, TestAppContext, px, size};
@@ -212,4 +212,35 @@ fn sources_reorder_by_dragging_them_in_the_list(cx: &mut TestAppContext) {
         assert_eq!(m.config.active_scene().sources.iter().map(|s| s.id).collect::<Vec<_>>(), [camara, titulo, fondo]);
         m.engine.shutdown();
     });
+}
+
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "lee los formatos de la cámara conectada")]
+fn camera_properties_list_the_formats_of_the_device(cx: &mut TestAppContext) {
+    let mut config = test_config();
+    let mut source = config.new_source("Video Capture Device", SourceKind::Camera { device_id: "no-existe".into() });
+    source.visible = false;
+    let id = source.id;
+    config.scenes[0].sources.push(source);
+    let (handle, shell) = open_shell(cx, config);
+    let main = shell.read_with(cx, |s, _| s.main().clone());
+    cx.update_window(handle, |_, window, cx| {
+        main.update(cx, |m, cx| crate::ui::dialogs::edit_source(m, id, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let mut cx = gpui_kit::VisualTestContext::from_window(handle, cx);
+    cx.update(frame);
+    assert!(cx.debug_bounds("camera-modes").is_none(), "una cámara desconectada no tiene formatos");
+
+    // La predeterminada (si hay cámara): se releen al cambiar de dispositivo.
+    let connected = crate::engine::devices::camera_modes("");
+    main.update(&mut cx, |m, cx| {
+        m.source_mut(id).unwrap().kind = SourceKind::Camera { device_id: String::new() };
+        m.scene_changed(cx);
+    });
+    cx.run_until_parked();
+    cx.update(frame);
+    assert_eq!(cx.debug_bounds("camera-modes").is_some(), !connected.modes.is_empty());
+    main.update(&mut cx, |m, _| m.engine.shutdown());
 }

@@ -7,7 +7,7 @@ use crate::config::{
     CountdownFont, CountdownFormat, CountdownState, CountdownWeight, Crop, Effects, Mask, Platform, Source, SourceKind,
     TwitchAlertStyle, now_ms,
 };
-use crate::engine::devices::{self, DeviceInfo, DisplayInfo};
+use crate::engine::devices::{self, CameraModes, DeviceInfo, DisplayInfo};
 use crate::i18n::tr;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogAction, DialogClose, DialogFooter};
@@ -364,6 +364,11 @@ struct SourceEditor {
     _screens_task: Option<Task<()>>,
     cameras: Option<Rc<[DeviceInfo]>>,
     cameras_task: Option<Task<()>>,
+    /// Formatos de la cámara elegida (su id y lo leído; `None` mientras se leen).
+    camera_modes: Option<(String, CameraModes)>,
+    /// Cámara cuyos formatos se están leyendo (y releyendo) ahora.
+    camera_modes_for: Option<String>,
+    _camera_modes_task: Option<Task<()>>,
     chat: Option<ChatFields>,
     alerts: Option<AlertFields>,
     /// Repinta el editor mientras está abierto para que el tiempo restante avance.
@@ -697,6 +702,9 @@ impl SourceEditor {
             _screens_task: screens_task,
             cameras: None,
             cameras_task: matches!(source.kind, SourceKind::Camera { .. }).then(|| Self::load_cameras(cx)),
+            camera_modes: None,
+            camera_modes_for: None,
+            _camera_modes_task: None,
             chat,
             alerts,
             _ticker: ticker,
@@ -1298,6 +1306,64 @@ impl SourceEditor {
         })
     }
 
+    /// Lee los formatos de la cámara `device_id` mientras el editor siga abierto:
+    /// el activo cambia cuando el motor la abre (o la reabre) y la configura.
+    fn load_camera_modes(device_id: String, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let id = device_id.clone();
+                let modes = cx.background_spawn(async move { devices::camera_modes(&id) }).await;
+                let alive = this.update(cx, |this, cx| {
+                    let fresh = Some((device_id.clone(), modes));
+                    if this.camera_modes != fresh {
+                        this.camera_modes = fresh;
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+                cx.background_executor().timer(CAMERA_MODES_REFRESH).await;
+            }
+        })
+    }
+
+    /// Resoluciones y fps que ofrece la cámara, con el formato en uso resaltado.
+    fn camera_modes_row(&self, device_id: &str, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+        let modes = self.camera_modes.as_ref().filter(|(id, _)| id == device_id).map(|(_, modes)| modes);
+        let body = match modes {
+            None => hint(tr("Leyendo formatos…", "Reading formats…"), cx),
+            Some(modes) if modes.modes.is_empty() => hint(
+                tr("Sin formatos: el dispositivo no está conectado.", "No formats: the device isn't connected."),
+                cx,
+            ),
+            Some(modes) => {
+                let active = modes.active;
+                let lines = modes.modes.iter().enumerate().map(|(i, mode)| {
+                    let rates = mode.rates.iter().map(|r| devices::format_fps_range(*r)).collect::<Vec<_>>().join(" · ");
+                    let in_use = active.filter(|(w, h, _)| (*w, *h) == (mode.width, mode.height));
+                    let color = if in_use.is_some() { theme.foreground } else { theme.muted_foreground };
+                    let suffix = in_use.map(|(_, _, fps)| match fps {
+                        Some(fps) => format!("{} {} fps", tr("en uso a", "in use at"), devices::format_fps(fps)),
+                        None => tr("en uso", "in use").to_string(),
+                    });
+                    h_flex()
+                        .id(("camera-mode", i))
+                        .gap_2()
+                        .text_xs()
+                        .text_color(color)
+                        .child(div().w(px(76.)).flex_none().child(format!("{}×{}", mode.width, mode.height)))
+                        .child(div().child(format!("{rates} fps")))
+                        .child(div().text_color(theme.muted_foreground).child(mode.pixel_formats.join(", ")))
+                        .when_some(suffix, |el, suffix| el.child(div().font_weight(FontWeight::SEMIBOLD).child(suffix)))
+                });
+                v_flex().gap_0p5().debug_selector(|| "camera-modes".into()).children(lines)
+            }
+        };
+        row(tr("Formatos", "Formats"), body, cx)
+    }
+
     fn set_camera(&mut self, id: &str, cx: &mut Context<Self>) {
         self.change(cx, |source| match &mut source.kind {
             SourceKind::Camera { device_id } if device_id != id => {
@@ -1661,6 +1727,9 @@ fn color_input(state: &Entity<InputState>, cx: &App) -> Div {
         .when(valid.is_none(), |el| el.child(div().text_xs().text_color(palette::warn()).child(tr("Usa #RRGGBB", "Use #RRGGBB"))))
 }
 
+/// Cada cuánto se releen los formatos de la cámara con su editor abierto.
+const CAMERA_MODES_REFRESH: Duration = Duration::from_secs(2);
+
 /// Texto de ayuda o unidad, pequeño y atenuado.
 fn hint(text: impl IntoElement, cx: &App) -> Div {
     div().text_xs().text_color(cx.theme().muted_foreground).child(text)
@@ -1721,6 +1790,17 @@ impl Render for SourceEditor {
             _ => Vec::new(),
         };
         let effect_rows = current.as_ref().map(|s| self.effect_rows(&s.kind, &s.effects, cx)).unwrap_or_default();
+        // Formatos de la cámara elegida: se vuelven a leer si cambia (también al deshacer).
+        if let Some(SourceKind::Camera { device_id }) = kind
+            && self.camera_modes_for.as_deref() != Some(device_id.as_str())
+        {
+            self.camera_modes_for = Some(device_id.clone());
+            self._camera_modes_task = Some(Self::load_camera_modes(device_id.clone(), cx));
+        }
+        let modes_row = match kind {
+            Some(SourceKind::Camera { device_id }) => Some(self.camera_modes_row(device_id, cx)),
+            _ => None,
+        };
         let device_row = match kind {
             Some(SourceKind::Camera { device_id }) => Some(self.camera_row(device_id, cx)),
             Some(SourceKind::Display { display_id, show_cursor, uuid }) => {
@@ -1733,6 +1813,7 @@ impl Render for SourceEditor {
             .gap_3()
             .child(row(tr("Nombre", "Name"), Input::new(&self.name), app))
             .children(device_row)
+            .children(modes_row)
             .children(countdown_rows)
             .children(chat_rows)
             .children(alert_rows)

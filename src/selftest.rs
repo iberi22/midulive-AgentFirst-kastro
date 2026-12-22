@@ -100,7 +100,11 @@ pub fn run(args: &[String]) -> i32 {
         use crate::engine::devices;
         println!("permiso de pantalla: {}", devices::screen_permission());
         println!("contenido: {:#?}", devices::list_shareable());
-        println!("cámaras: {:?}", devices::list_cameras());
+        let cameras = devices::list_cameras();
+        println!("cámaras: {cameras:?}");
+        for camera in &cameras {
+            println!("formatos de {}: {:#?}", camera.name, devices::camera_modes(&camera.id));
+        }
         println!("micrófonos: {:?}", devices::list_microphones());
         return 0;
     }

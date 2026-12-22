@@ -681,6 +681,68 @@ pub fn connected_device_id(video: bool, id: Option<&str>) -> Option<String> {
     })
 }
 
+/// Un formato de vídeo que ofrece una cámara o capturadora.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VideoFormat {
+    pub width: u32,
+    pub height: u32,
+    /// Código de cuatro letras del formato de píxel (p. ej. «420v», «yuvs», «dmb1»).
+    pub pixel_format: String,
+    /// Rangos de fps admitidos: (mínimo, máximo).
+    pub rates: Vec<(f64, f64)>,
+}
+
+/// Formatos de vídeo de una cámara y el que tiene activo ahora mismo.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VideoFormats {
+    pub formats: Vec<VideoFormat>,
+    /// Activo: ancho, alto y fps (`None` si la cámara no los fija).
+    pub active: Option<(u32, u32, Option<f64>)>,
+}
+
+fn four_cc(code: u32) -> String {
+    let text: String = code.to_be_bytes().iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '?' }).collect();
+    text.trim_end().to_string()
+}
+
+/// Ancho y alto de un formato de vídeo.
+///
+/// SAFETY: `format` es un formato de vídeo válido de AVFoundation.
+unsafe fn format_size(format: &AVCaptureDeviceFormat) -> (u32, u32) {
+    // SAFETY: ver la función.
+    let dims = unsafe { CMVideoFormatDescriptionGetDimensions(&format.formatDescription()) };
+    (dims.width.max(0) as u32, dims.height.max(0) as u32)
+}
+
+/// Formatos de vídeo que ofrece la cámara `id` (o la predeterminada). Vacío si no está conectada.
+pub fn video_formats(id: Option<&str>) -> VideoFormats {
+    autoreleasepool(|_| {
+        let Some(device) = find_device(true, id) else { return VideoFormats::default() };
+        // SAFETY: dispositivo de vídeo válido; sólo se leen sus propiedades.
+        unsafe {
+            let formats = device
+                .formats()
+                .iter()
+                .map(|format| {
+                    let (width, height) = format_size(&format);
+                    let rates = format
+                        .videoSupportedFrameRateRanges()
+                        .iter()
+                        .map(|r| (r.minFrameRate(), r.maxFrameRate()))
+                        .collect();
+                    let pixel_format = four_cc(format.formatDescription().media_sub_type());
+                    VideoFormat { width, height, pixel_format, rates }
+                })
+                .collect();
+            let (width, height) = format_size(&device.activeFormat());
+            let duration = device.activeVideoMinFrameDuration();
+            let valid = duration.flags.contains(CMTimeFlags::Valid) && duration.value > 0 && duration.timescale > 0;
+            let fps = valid.then(|| f64::from(duration.timescale) / duration.value as f64);
+            VideoFormats { formats, active: (width > 0 && height > 0).then_some((width, height, fps)) }
+        }
+    })
+}
+
 /// Sesión de captura de AVFoundation configurada.
 pub struct CaptureSession {
     session: Retained<AVCaptureSession>,
@@ -921,9 +983,7 @@ unsafe fn lock_camera_format(device: &AVCaptureDevice, canvas_height: u32, fps: 
         };
         let mut best: Option<(Retained<AVCaptureDeviceFormat>, (u32, u32), CMTime)> = None;
         for format in formats.iter() {
-            let description = format.formatDescription();
-            let dims = CMVideoFormatDescriptionGetDimensions(&description);
-            let (w, h) = (dims.width.max(0) as u32, dims.height.max(0) as u32);
+            let (w, h) = format_size(&format);
             let Some(duration) = format.videoSupportedFrameRateRanges().iter().find_map(|r| duration_for(&r, fps)) else {
                 continue;
             };
