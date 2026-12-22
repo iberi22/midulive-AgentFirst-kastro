@@ -1,21 +1,27 @@
-name: CI failure issue
+name: CI main health
 
-# Cada vez que el workflow CI termina en fallo, abre (una sola vez por run)
-# un issue en el fork con el enlace al run y el extracto de logs del fallo.
+# Mantiene un único issue abierto cuando la CI falla en `main`, y lo cierra
+# automáticamente en cuanto `main` vuelve a verde. Nunca abre issues para ramas
+# temporales (`agent/*`, `feat/*`, `fix/*`) para evitar spam en el tracker.
 
 on:
   workflow_run:
     workflows: ["CI"]
+    branches: [main]
     types: [completed]
 
 permissions:
   actions: read
   issues: write
 
+concurrency:
+  group: ci-main-health
+  cancel-in-progress: false
+
 jobs:
-  report:
-    name: reportar fallo
-    if: github.event.workflow_run.conclusion == 'failure'
+  sync-issue:
+    name: actualizar estado CI de main
+    if: github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -23,36 +29,55 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
-      BRANCH: ${{ github.event.workflow_run.head_branch }}
       SHA: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
       WF_NAME: ${{ github.event.workflow_run.name }}
     steps:
-      - name: Crear issue con logs (sin duplicados por run)
+      - name: Abrir, actualizar o cerrar issue único de CI en main
         run: |
           set -euo pipefail
-          gh label create ci --force --description "Fallos de CI reportados automáticamente" >/dev/null 2>&1 || true
-          EXISTING=$(gh issue list --search "$RUN_ID in:title state:open" --json number --jq 'length')
-          if [ "$EXISTING" -gt 0 ]; then
-            echo "Ya hay un issue abierto para el run $RUN_ID; se omite."
+          gh label create ci-main --force --color d73a4a --description "Estado de CI en la rama main" >/dev/null 2>&1 || true
+          OPEN_NUM=$(gh issue list --label ci-main --state open --limit 1 --json number --jq '.[0].number // ""')
+
+          if [ "$CONCLUSION" = "success" ]; then
+            if [ -n "$OPEN_NUM" ]; then
+              gh issue close "$OPEN_NUM" --comment "CI en \`main\` volvió a verde en el commit \`$SHA\`.\n\nRun: $RUN_URL"
+              echo "Issue #$OPEN_NUM cerrado automáticamente."
+            else
+              echo "CI en main verde y sin issue abierto."
+            fi
             exit 0
           fi
+
+          if [ "$CONCLUSION" != "failure" ]; then
+            echo "Conclusión '$CONCLUSION': sin cambios en issues."
+            exit 0
+          fi
+
           gh run view "$RUN_ID" --log-failed > failure.log 2>/dev/null || true
-          tail -n 400 failure.log > failure-tail.log || true
+          tail -n 250 failure.log > failure-tail.log || true
           {
-            echo "La CI ha fallado. Revisión automática:"
+            echo "La CI de \`main\` ha fallado."
             echo
             echo "- Workflow: $WF_NAME"
-            echo "- Rama: $BRANCH"
-            echo "- Commit: $SHA"
+            echo "- Commit: \`$SHA\`"
             echo "- Run: $RUN_URL"
             echo
-            echo '## Extracto de logs del fallo'
+            echo "<details><summary>Extracto de logs del fallo (últimas 250 líneas)</summary>"
             echo
             echo '```text'
             cat failure-tail.log
             echo '```'
-          } > issue-body.md
-          gh issue create \
-            --title "CI failure: $WF_NAME @ $BRANCH (run $RUN_ID)" \
-            --label ci \
-            --body-file issue-body.md
+            echo
+            echo "</details>"
+          } > body.md
+
+          if [ -n "$OPEN_NUM" ]; then
+            gh issue comment "$OPEN_NUM" --body-file body.md
+            echo "Comentario añadido al issue existente #$OPEN_NUM."
+          else
+            gh issue create \
+              --title "CI failure on main" \
+              --label ci-main \
+              --body-file body.md
+          fi

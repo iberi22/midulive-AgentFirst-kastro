@@ -1,46 +1,51 @@
 name: fmt-fix
 
-# Formatea el código EN el runner y commitea el resultado a la rama.
-# Nada de cargo en la máquina local: este proyecto compila/formatea solo en Actions.
+# Formatea el código en el runner (Ubuntu, ~15 s) y commitea el resultado a la rama.
+# Nada de cargo en la máquina local: este proyecto formatea y compila solo en Actions.
+
 on:
-  push:
-    branches: ["agent/**"]
-    paths: [".github/workflows/fmt-fix.yml"]
   workflow_dispatch:
     inputs:
       branch:
-        description: "Rama a formatear"
+        description: "Rama a formatear (vacío = rama desde la que se dispara)"
         type: string
-        default: "agent/windows-agentic"
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
   fmt:
-    name: fmt (remoto)
-    runs-on: windows-2025
-    timeout-minutes: 20
+    name: fmt (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      - name: Resolver rama objetivo
+        id: target
+        run: |
+          BRANCH="${{ inputs.branch }}"
+          if [ -z "$BRANCH" ]; then
+            BRANCH="${GITHUB_REF_NAME}"
+          fi
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch || github.ref_name }}
+          ref: ${{ steps.target.outputs.branch }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
       - name: Formatear
         run: cargo fmt --all
-      - name: Commit si hay cambios
-        shell: pwsh
+      - name: Commit y push si hay cambios
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          $changes = git status --porcelain
-          if ($changes) {
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
             git commit -m "style: cargo fmt (Actions)"
-            git push origin HEAD:${{ inputs.branch || github.ref_name }}
-            Write-Host "Formato aplicado y pusheado a ${{ inputs.branch || github.ref_name }}"
-          } else {
-            Write-Host "Sin cambios de formato"
-          }
+            git push origin "HEAD:${{ steps.target.outputs.branch }}"
+            echo "Formato aplicado y pusheado a ${{ steps.target.outputs.branch }}"
+          else
+            echo "Sin cambios de formato."
+          fi
