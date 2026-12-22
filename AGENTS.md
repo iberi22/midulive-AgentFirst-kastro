@@ -11,11 +11,11 @@ Proyecto independiente en Rust (`iberi22/midulive-AgentFirst-kastro`), basado or
 - Todo el `unsafe` vive en `crates/platform` (macOS) y `crates/platform-windows` (Windows). `src/` declara `#![forbid(unsafe_code)]`: respétalo.
 - Una sola instancia de Kastro por máquina (lockfile del dueño). Nunca dos motores.
 - **Mantenimiento independiente (sin auto-merge con upstream):** ramas `agent/<tema>` contra `origin` (`iberi22/midulive-AgentFirst-kastro`). Todos los `gh` usan `-R iberi22/midulive-AgentFirst-kastro`. El workflow `upstream-radar.yml` revisa semanalmente `midudev/midulive` en modo solo lectura; si algún fix portable aporta valor, se porta con `git cherry-pick` en una rama `agent/cherry-pick-<tema>`.
-- Base Windows: `crates/platform-windows` + mantener macOS verde en `main`/PR (job `macos (regresión, tests)`).
+- Base Windows: `crates/platform-windows` + Windows verde en `main`/PR. macOS no es prioritario: su job `macos (regresión, tests)` solo corre a mano (`gh workflow run ci.yml -f macos=true`) y no bloquea merges.
 
 ## Workflows de GitHub Actions
 
-- `ci.yml`: pre-check rápido en Ubuntu (`fmt + secrets`) → `windows (clippy+test+build)` (empaqueta artefacto release `kastro-windows-x64-<sha>`) y `macos (regresión, tests)` en PR/`main`/dispatch.
+- `ci.yml`: pre-check rápido en Ubuntu (`fmt + secrets`) → `windows (clippy+test+build)` (empaqueta artefacto release `kastro-windows-x64-<sha>`) en PR/`main`/dispatch; `macos (regresión, tests)` solo por dispatch con `macos=true`.
 - `ci-failure-issue.yml`: mantiene **un único issue** (`ci-main`) si falla `main` y lo cierra automáticamente al volver a verde. No abre issues para ramas WIP `agent/*`.
 - `fmt-fix.yml`: aplica `cargo fmt --all` en `ubuntu-latest` y pushea a la rama indicada.
 - `upstream-radar.yml`: seguimiento semanal de solo lectura de `midudev/midulive` en un único issue (`upstream-radar`).

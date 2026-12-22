@@ -4,7 +4,7 @@ Kastro (`iberi22/midulive-AgentFirst-kastro`) is an independent Rust repository 
 
 ## Build rule: cloud only
 
-**Do not run Cargo builds on your machine.** All compilation, tests, clippy and formatting happen on GitHub Actions (`ubuntu-latest`, `windows-2025`, `macos-15`):
+**Do not run Cargo builds on your machine.** All compilation, tests, clippy and formatting happen on GitHub Actions (`ubuntu-latest`, `windows-2025`; `macos-26` on manual dispatch only):
 
 ```powershell
 git switch -c agent/<topic>

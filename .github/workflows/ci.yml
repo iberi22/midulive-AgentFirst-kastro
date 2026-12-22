@@ -16,7 +16,7 @@ on:
       macos:
         description: "Ejecutar también la regresión macOS (tests)"
         type: boolean
-        default: true
+        default: false
       windows:
         description: "Ejecutar el job de Windows"
         type: boolean
@@ -100,10 +100,8 @@ jobs:
   macos-regression:
     name: macos (regresión, tests)
     needs: [lint-and-secrets]
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.ref == 'refs/heads/main' ||
-      inputs.macos == true
+    # Sólo a mano (`-f macos=true`): macOS no es prioritario y GitHub tarda en dar máquina.
+    if: github.event_name == 'workflow_dispatch' && inputs.macos == true
     runs-on: macos-26
     timeout-minutes: 45
     steps:
