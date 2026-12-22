@@ -207,6 +207,8 @@ pub struct MainView {
     /// Escena en pantalla y la anterior, para «volver a la escena de antes».
     scene_now: u64,
     scene_before: Option<u64>,
+    /// Última acción ejecutada por un agente externo (se muestra brevemente en la barra superior).
+    pub agent_banner: Option<(Instant, String)>,
     _subs: Vec<Subscription>,
 }
 
@@ -336,6 +338,7 @@ impl MainView {
             mouse_learning: false,
             scene_now: active_scene,
             scene_before: None,
+            agent_banner: None,
             _subs: subs,
         };
         this.engine.set_preview_canvases(this.shown_canvases());
@@ -381,11 +384,22 @@ impl MainView {
             || stats.frames_failed != self.stats.frames_failed
             || mics != self.mics
             || default_mic != self.default_mic
-            || running != self.running_countdowns;
+            || running != self.running_countdowns
+            || self
+                .agent_banner
+                .as_ref()
+                .is_some_and(|(at, _)| at.elapsed() >= Duration::from_secs(8));
         self.stats = stats;
         self.mics = mics;
         self.default_mic = default_mic;
         self.running_countdowns = running;
+        if self
+            .agent_banner
+            .as_ref()
+            .is_some_and(|(at, _)| at.elapsed() >= Duration::from_secs(8))
+        {
+            self.agent_banner = None;
+        }
         if self
             .save_failed
             .swap(false, std::sync::atomic::Ordering::AcqRel)
@@ -413,6 +427,13 @@ impl MainView {
             self.live_signal.update(cx, |_, cx| cx.notify());
         }
         self.ticker.update(cx, |_, cx| cx.notify());
+    }
+
+    /// Muestra brevemente en la barra superior la última acción ejecutada por un agente.
+    #[allow(dead_code)]
+    pub fn set_agent_banner(&mut self, summary: impl Into<String>, cx: &mut Context<Self>) {
+        self.agent_banner = Some((Instant::now(), summary.into()));
+        cx.notify();
     }
 
     /// Ids de las cuentas atrás que siguen en marcha (en todas las escenas).
@@ -1970,21 +1991,46 @@ impl Shell {
             return;
         }
         let engine = &self.main.read(cx).engine;
-        let detail = match (engine.is_streaming(), engine.is_recording()) {
-            (true, true) => tr(
-                "Se detendrá la retransmisión y se guardará la grabación antes de salir.",
-                "The stream will stop and the recording will be saved before quitting.",
-            ),
-            (true, false) => tr(
-                "Se detendrá la retransmisión antes de salir.",
-                "The stream will stop before quitting.",
-            ),
-            (false, true) => tr(
-                "Se guardará la grabación antes de salir.",
-                "The recording will be saved before quitting.",
-            ),
-            (false, false) => return self.finish_close(window, cx),
-        };
+        let (streaming, recording) = (engine.is_streaming(), engine.is_recording());
+        if streaming {
+            // Bloqueo duro: nunca cerrar la app mientras hay una transmisión activa.
+            let detail = if recording {
+                tr(
+                    "Tienes una transmisión y una grabación activas. Detén primero la transmisión antes de cerrar Kastro.",
+                    "A stream and recording are active. Stop the stream first before closing Kastro.",
+                )
+            } else {
+                tr(
+                    "Detén primero la transmisión antes de cerrar Kastro.",
+                    "Stop the stream first before closing Kastro.",
+                )
+            };
+            self.close_state = CloseState::Confirming;
+            let answer = window.prompt(
+                PromptLevel::Warning,
+                tr("No se puede cerrar en directo", "Can't close while live"),
+                Some(detail),
+                &[PromptButton::cancel(tr("Entendido", "OK"))],
+                cx,
+            );
+            cx.spawn_in(window, async move |shell, cx| {
+                let _ = answer.await;
+                shell
+                    .update_in(cx, |shell, _, _| {
+                        shell.close_state = CloseState::Open;
+                    })
+                    .ok();
+            })
+            .detach();
+            return;
+        }
+        if !recording {
+            return self.finish_close(window, cx);
+        }
+        let detail = tr(
+            "Se guardará la grabación antes de salir.",
+            "The recording will be saved before quitting.",
+        );
         self.close_state = CloseState::Confirming;
         let answer = window.prompt(
             PromptLevel::Warning,
@@ -2395,14 +2441,41 @@ impl Render for TopBar {
                 .child(div().size(px(7.)).rounded_full().bg(color))
                 .child(label)
         };
+        let enabled_dests = m
+            .config
+            .destinations
+            .iter()
+            .filter(|d| d.enabled && d.is_configured())
+            .count();
+        let live_dests = stats
+            .dests
+            .iter()
+            .filter(|d| d.state == Some(DestState::Live))
+            .count();
+        let failed_dests = stats
+            .dests
+            .iter()
+            .any(|d| matches!(d.state, Some(DestState::Failed(_))));
+        let dests_color = if failed_dests {
+            palette::live()
+        } else if enabled_dests > 0 && live_dests == enabled_dests {
+            palette::ok()
+        } else {
+            palette::warn()
+        };
         TitleBar::new()
             .h(px(TOP_HEIGHT))
             .bg(theme.title_bar)
             .border_b_1()
-            .border_color(theme.border)
+            .border_color(if stats.streaming {
+                palette::live().opacity(0.65)
+            } else {
+                theme.border
+            })
             .child(
                 h_flex()
                     .gap_2()
+                    .items_center()
                     .child(div().font_bold().text_sm().child("Kastro"))
                     .child(
                         div()
@@ -2412,8 +2485,13 @@ impl Render for TopBar {
                     )
                     .child(
                         div()
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(theme.secondary_active)
+                            .text_xs()
+                            .font_medium()
+                            .text_color(theme.foreground)
                             .child(m.config.active_scene().name.clone()),
                     ),
             )
@@ -2421,12 +2499,62 @@ impl Render for TopBar {
                 h_flex()
                     .gap_2()
                     .pr_3()
+                    .when_some(m.agent_banner.as_ref(), |el, (_, label)| {
+                        el.child(
+                            h_flex()
+                                .gap_1p5()
+                                .px_2()
+                                .h(px(22.))
+                                .rounded(px(11.))
+                                .bg(palette::accent().opacity(0.16))
+                                .text_color(palette::accent())
+                                .text_xs()
+                                .font_medium()
+                                .child(AppIcon::Sparkles.icon().xsmall())
+                                .child(label.clone()),
+                        )
+                    })
                     .children(super::update::button(&m.updater, m.is_live(), cx))
                     .when(stats.streaming, |el| {
                         el.child(badge(
                             trf!("EN VIVO  {}", "LIVE  {}", format_clock(stats.stream_secs)),
                             palette::live(),
                         ))
+                        .child(
+                            h_flex()
+                                .id("close-lock-badge")
+                                .gap_1()
+                                .px_2()
+                                .h(px(22.))
+                                .rounded(px(11.))
+                                .bg(palette::live().opacity(0.12))
+                                .text_color(palette::live())
+                                .text_xs()
+                                .font_medium()
+                                .child(AppIcon::Lock.icon().xsmall())
+                                .child(tr("Protegido", "Locked"))
+                                .tooltip(|window, cx| {
+                                    Tooltip::new(tr(
+                                        "Cierre bloqueado mientras estás en directo — detén la transmisión para salir",
+                                        "Window closing is locked while live — stop streaming to quit",
+                                    ))
+                                    .build(window, cx)
+                                }),
+                        )
+                        .when(enabled_dests > 0, |el| {
+                            el.child(
+                                h_flex()
+                                    .gap_1()
+                                    .px_2()
+                                    .h(px(22.))
+                                    .rounded(px(11.))
+                                    .bg(dests_color.opacity(0.14))
+                                    .text_color(dests_color)
+                                    .text_xs()
+                                    .font_medium()
+                                    .child(format!("{live_dests}/{enabled_dests}")),
+                            )
+                        })
                     })
                     .when(stats.recording, |el| {
                         el.child(badge(
@@ -4968,6 +5096,8 @@ impl Dock {
                     .text_xs()
                     .text_color(if self.hold_hint || active == 0 {
                         palette::warn()
+                    } else if streaming {
+                        palette::live()
                     } else {
                         theme.muted_foreground
                     })
@@ -4978,6 +5108,11 @@ impl Dock {
                         _ if self.hold_hint => {
                             tr("Mantén pulsado para iniciar", "Hold to start").to_string()
                         }
+                        _ if streaming => tr(
+                            "En directo · Cierre de ventana bloqueado",
+                            "Live · Window close locked",
+                        )
+                        .to_string(),
                         0 => tr("Ningún destino activo", "No active destinations").to_string(),
                         1 => {
                             tr("Emitirás a 1 destino", "You'll stream to 1 destination").to_string()
@@ -5197,6 +5332,13 @@ fn status_bar(main: &Entity<MainView>, cx: &App) -> Div {
                 tr("Sin emisión", "Not streaming"),
                 muted,
             )
+        })
+        .when(s.streaming, |el| {
+            el.child(item(
+                Some(AppIcon::Lock.icon()),
+                tr("Cierre protegido", "Close locked"),
+                palette::live(),
+            ))
         })
         .when(s.recording, |el| {
             el.child(item(

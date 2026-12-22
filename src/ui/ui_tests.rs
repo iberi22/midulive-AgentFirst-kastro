@@ -50,7 +50,7 @@ fn open_shell(cx: &mut TestAppContext, config: Config) -> (AnyWindowHandle, Enti
 }
 
 #[gpui_kit::test]
-fn quit_can_be_cancelled_during_a_stream_and_recording(cx: &mut TestAppContext) {
+fn quit_is_blocked_while_streaming_and_confirms_recording(cx: &mut TestAppContext) {
     #[cfg(windows)]
     if !encoder_available() {
         eprintln!("skipped: no Media Foundation encoder on this machine");
@@ -81,13 +81,25 @@ fn quit_can_be_cancelled_during_a_stream_and_recording(cx: &mut TestAppContext) 
         frame(window, cx);
     })
     .unwrap();
+    // Mientras se transmite, cerrar está completamente bloqueado (solo aviso «Entendido»).
     cx.dispatch_action(window, super::Quit);
+    cx.dispatch_action(window, super::Quit);
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Entendido");
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    assert!(cx.update_window(window, |_, _, _| ()).is_ok());
+    main.read_with(cx, |m, _| {
+        assert!(m.engine.is_streaming() && m.engine.is_recording());
+    });
+    // Al detener la transmisión pero seguir grabando, sí permite confirmar «Detener y salir».
+    main.update(cx, |m, _| m.engine.stop_stream());
     cx.dispatch_action(window, super::Quit);
     cx.simulate_prompt_answer("Cancelar");
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt());
     main.read_with(cx, |m, _| {
-        assert!(m.engine.is_streaming() && m.engine.is_recording());
+        assert!(!m.engine.is_streaming() && m.engine.is_recording());
     });
     cx.dispatch_action(window, super::Quit);
     cx.simulate_prompt_answer("Detener y salir");
