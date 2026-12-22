@@ -3105,6 +3105,14 @@ pub fn preflight_problems(config: &Config, mic_live: bool, health: &[(u64, Frame
                 dest.name
             ));
         }
+        let size = config.canvas_size(config.dest_canvas(dest));
+        if let Some(limits) = dest.platform.video_limits_exceeded(size, config.video.fps) {
+            problems.push(trf!(
+                "{} sólo admite vídeo {limits}: cámbialo en Ajustes → Vídeo.",
+                "{} only takes {limits} video: change it in Settings → Video.",
+                dest.name
+            ));
+        }
         if dest.test_mode() {
             problems.push(trf!(
                 "{} está en modo prueba: no saldrás en directo ahí.",
@@ -3647,6 +3655,7 @@ impl Dock {
             && canvas == Canvas::Main
             && m.config.output.encoder.is_hevc()
             && !dest.platform.supports_hevc();
+        let video_limits = dest.platform.video_limits_exceeded(m.config.canvas_size(canvas), m.config.video.fps);
         let over_bitrate = !enhanced && m.config.canvas_bitrate(canvas) > dest.platform.max_bitrate_kbps();
         let (status, status_color, detail): (String, Hsla, Option<String>) = match stat.and_then(|s| Some((s, s.state.clone()?))) {
             Some((s, DestState::Live)) => {
@@ -3695,6 +3704,9 @@ impl Dock {
             }
             None if hevc_unsupported && dest.enabled => {
                 (tr("No admite HEVC: usa H.264", "No HEVC support: use H.264").into(), palette::warn(), None)
+            }
+            None if let Some(limits) = video_limits && dest.enabled => {
+                (trf!("Sólo admite {limits}", "Only takes {limits}"), palette::warn(), None)
             }
             None if over_bitrate && dest.enabled => (
                 trf!(

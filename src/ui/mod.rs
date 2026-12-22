@@ -149,6 +149,7 @@ const PLATFORM_LOGOS: &[(&str, &[u8])] = &[
     ("midulive/platforms/tiktok.svg", include_bytes!("../../resources/platforms/tiktok.svg")),
     ("midulive/platforms/x.svg", include_bytes!("../../resources/platforms/x.svg")),
     ("midulive/platforms/facebook.svg", include_bytes!("../../resources/platforms/facebook.svg")),
+    ("midulive/platforms/linkedin.svg", include_bytes!("../../resources/platforms/linkedin.svg")),
 ];
 
 /// Morado de Twitch.
@@ -179,6 +180,7 @@ pub fn platform_logo_sized(platform: Platform, size: f32, muted: Hsla) -> AnyEle
         Platform::TikTok => "midulive/platforms/tiktok.svg",
         Platform::X => "midulive/platforms/x.svg",
         Platform::Facebook => "midulive/platforms/facebook.svg",
+        Platform::LinkedIn => "midulive/platforms/linkedin.svg",
         Platform::Custom => {
             return div()
                 .flex()

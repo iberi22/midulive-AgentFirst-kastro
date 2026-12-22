@@ -33,11 +33,12 @@ pub enum Platform {
     TikTok,
     X,
     Facebook,
+    LinkedIn,
     Custom,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 8] = [
+    pub const ALL: [Platform; 9] = [
         Platform::YouTube,
         Platform::Twitch,
         Platform::Kick,
@@ -45,6 +46,7 @@ impl Platform {
         Platform::TikTok,
         Platform::X,
         Platform::Facebook,
+        Platform::LinkedIn,
         Platform::Custom,
     ];
 
@@ -57,6 +59,7 @@ impl Platform {
             Platform::TikTok => "TikTok",
             Platform::X => "X",
             Platform::Facebook => "Facebook",
+            Platform::LinkedIn => "LinkedIn",
             Platform::Custom => tr("RTMP personalizado", "Custom RTMP"),
         }
     }
@@ -72,6 +75,8 @@ impl Platform {
             Platform::X => "rtmps://va.pscp.tv:443/x",
             // Sólo acepta RTMPS: por RTMP sin cifrar rechaza la conexión.
             Platform::Facebook => "rtmps://live-api-s.facebook.com:443/rtmp",
+            // Cada evento tiene su propio servidor.
+            Platform::LinkedIn => "",
             Platform::Custom => "",
         }
     }
@@ -103,6 +108,10 @@ impl Platform {
                 "Live Producer → Software de streaming → Clave de transmisión",
                 "Live Producer → Streaming software → Stream key",
             ),
+            Platform::LinkedIn => tr(
+                "LinkedIn → Eventos → tu evento → Media Studio → URL de ingesta y clave (cambian con cada evento)",
+                "LinkedIn → Events → your event → Media Studio → Ingest URL and stream key (they change with each event)",
+            ),
             Platform::Custom => tr("Cualquier servidor RTMP o RTMPS", "Any RTMP or RTMPS server"),
         }
     }
@@ -120,6 +129,7 @@ impl Platform {
             Platform::TikTok => Some("https://livecenter.tiktok.com/producer"),
             Platform::X => Some("https://x.com/i/live-studio"),
             Platform::Facebook => Some("https://www.facebook.com/live/producer"),
+            Platform::LinkedIn => Some("https://www.linkedin.com/events-admin/?ownerType=member"),
             Platform::Custom => None,
         }
     }
@@ -135,6 +145,7 @@ impl Platform {
             Platform::X => 12_000,
             // Lo que recomienda Facebook para 1080p a 60 fps.
             Platform::Facebook => 9_000,
+            Platform::LinkedIn => 6_000,
             Platform::Custom => u32::MAX,
         }
     }
@@ -150,6 +161,16 @@ impl Platform {
 
     pub fn supports_hevc(self) -> bool {
         matches!(self, Platform::YouTube | Platform::Custom)
+    }
+
+    /// Formato que admite la plataforma, si este vídeo se sale de él (`None`:
+    /// lo acepta). LinkedIn puede rechazar la señal que no lo cumple.
+    pub fn video_limits_exceeded(self, (width, height): (u32, u32), fps: u32) -> Option<&'static str> {
+        let fits = match self {
+            Platform::LinkedIn => width * 9 == height * 16 && height <= 1080 && fps <= 30,
+            _ => true,
+        };
+        (!fits).then(|| tr("16:9, hasta 1080p y 30 fps", "16:9, up to 1080p and 30 fps"))
     }
 
     /// Plataformas pensadas para vídeo vertical.
@@ -2236,6 +2257,18 @@ mod tests {
         config.destinations.iter_mut().find(|d| d.platform == Platform::Kick).unwrap().enabled = true;
         assert_eq!(config.stream_bitrate(Canvas::Main), 8_000);
         assert_eq!(config.stream_bitrate(Canvas::Vertical), config.vertical.bitrate_kbps, "cada lienzo, los suyos");
+    }
+
+    #[test]
+    fn linkedin_only_takes_landscape_1080p30() {
+        let exceeded = |size, fps| Platform::LinkedIn.video_limits_exceeded(size, fps).is_some();
+        assert!(!exceeded((1920, 1080), 30));
+        assert!(!exceeded((1280, 720), 25));
+        assert!(exceeded((1920, 1080), 60), "30 fps como máximo");
+        assert!(exceeded((2560, 1440), 30), "1080p como máximo");
+        assert!(exceeded((1080, 1920), 30), "nada de vertical");
+        assert!(exceeded((1080, 1080), 30), "ni cuadrado");
+        assert_eq!(Platform::YouTube.video_limits_exceeded((1080, 1920), 60), None);
     }
 
     #[test]

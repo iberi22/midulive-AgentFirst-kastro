@@ -281,6 +281,8 @@ fn platform_for(hint: &str, server: &str) -> Platform {
         Platform::TikTok
     } else if host.ends_with("facebook.com") || hint.contains("facebook") {
         Platform::Facebook
+    } else if host.contains("linkedin") || hint.contains("linkedin") {
+        Platform::LinkedIn
     } else if host.ends_with("pscp.tv") || hint.contains("twitter") || words.contains(&"x") {
         Platform::X
     } else {
@@ -1434,6 +1436,7 @@ mod tests {
         assert_eq!(platform_for("", "rtmps://fa723fc1b171.global-contribute.live-video.net"), Platform::Kick);
         assert_eq!(platform_for("Facebook Live", "rtmps://live-api-s.facebook.com:443/rtmp/"), Platform::Facebook);
         assert_eq!(platform_for("", "rtmps://live-api-s.facebook.com:443/rtmp/"), Platform::Facebook);
+        assert_eq!(platform_for("LinkedIn Live", "rtmps://1.channel.media.azure.net:2935/live/1"), Platform::LinkedIn);
         // La captura llega al menos a 4K aunque el lienzo sea menor.
         assert_eq!(capture_fit((3840.0, 2160.0), (1920.0, 1080.0)), 1.0);
         assert_eq!(capture_fit((5120.0, 2880.0), (1920.0, 1080.0)), 0.75);

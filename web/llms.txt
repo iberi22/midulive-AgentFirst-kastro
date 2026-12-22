@@ -2,7 +2,7 @@
 
 > Free, open-source native macOS multistreaming app written in Rust. A lightweight alternative to OBS Studio built specifically for Apple Silicon.
 
-Midulive lets creators stream simultaneously to YouTube, Twitch, Kick, TikTok, Instagram, X, Facebook and custom RTMP servers using a single hardware encode on the Mac Media Engine (Metal + VideoToolbox), with no Electron, Chromium, or FFmpeg.
+Midulive lets creators stream simultaneously to YouTube, Twitch, Kick, TikTok, Instagram, X, Facebook, LinkedIn and custom RTMP servers using a single hardware encode on the Mac Media Engine (Metal + VideoToolbox), with no Electron, Chromium, or FFmpeg.
 
 ## Pages
 
@@ -11,7 +11,7 @@ Midulive lets creators stream simultaneously to YouTube, Twitch, Kick, TikTok, I
 
 ## Key Features
 
-- **Multistream from one encode**: Encode once on hardware via VideoToolbox and fan out to YouTube, Twitch, Kick, TikTok, Instagram, X, Facebook, or custom RTMP. Dropped destinations reconnect automatically without interrupting others.
+- **Multistream from one encode**: Encode once on hardware via VideoToolbox and fan out to YouTube, Twitch, Kick, TikTok, Instagram, X, Facebook, LinkedIn, or custom RTMP. Dropped destinations reconnect automatically without interrupting others.
 - **Horizontal and vertical canvases at once**: Stream 16:9 and 9:16 (or 4:5) simultaneously with independent layouts for TikTok, Instagram Live, and YouTube Shorts.
 - **Native Twitch & YouTube integration**: OAuth sign-in configures stream keys automatically, combines both chats in one panel, manages stream title/category in-app, and supports Twitch Enhanced Broadcasting (including Dual Format).
 - **On-screen chat overlay**: Show live Twitch and YouTube messages directly on stream, or click any message to feature it with author avatar and emojis.
