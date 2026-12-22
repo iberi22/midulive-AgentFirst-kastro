@@ -2027,15 +2027,7 @@ impl Shell {
                 cx.spawn_in(window, async move |_, cx| {
                     while let Ok(job) = rx.recv().await {
                         let resp = main_ipc
-                            .update(cx, |m, cx| m.apply_agent_request(&job.request, cx))
-                            .unwrap_or_else(|_| {
-                                crate::agent::AgentResponse::err(
-                                    crate::agent::EXIT_OWNER,
-                                    "owner_unavailable",
-                                    "La ventana principal ya no está disponible.",
-                                    None,
-                                )
-                            });
+                            .update(cx, |m, cx| m.apply_agent_request(&job.request, cx));
                         let _ = job.reply.send(resp);
                     }
                 })

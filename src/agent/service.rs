@@ -370,6 +370,7 @@ fn dest_state_label(state: Option<&DestState>) -> Value {
             "state": "failed",
             "error": redact_log_line(msg),
         }),
+        Some(DestState::Stopped) => Value::String("stopped".into()),
     }
 }
 
