@@ -51,7 +51,7 @@ jobs:
           BASE=$(git merge-base HEAD upstream/main 2>/dev/null || true)
           if [ -n "$BASE" ]; then
             COUNT=$(git rev-list --count "$BASE"..upstream/main)
-            git log --no-merges --pretty='- `%h` (%ad) %s' --date=short "$BASE"..upstream/main | head -n "$LIMIT" > commits.md
+            git log --no-merges --pretty='- `%h` (%ad) %s' --date=short -n "$LIMIT" "$BASE"..upstream/main > commits.md
           else
             COUNT="detached"
             git log --no-merges --pretty='- `%h` (%ad) %s' --date=short -n "$LIMIT" upstream/main > commits.md
@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           gh label create upstream-radar --force --color 0e8a16 --description "Seguimiento semanal de solo lectura de midudev/midulive" >/dev/null 2>&1 || true
           OPEN_NUM=$(gh issue list --label upstream-radar --state open --limit 1 --json number --jq '.[0].number // ""')
-          MARKER="<!-- upstream-sha:${{ steps.scan.outputs.sha }} -->"
+          MARKER="<!-- upstream-sha:${{ steps.scan.outputs.sha }} limit:$LIMIT -->"
 
           if [ -n "$OPEN_NUM" ]; then
             CURRENT_BODY=$(gh issue view "$OPEN_NUM" --json body --jq '.body')

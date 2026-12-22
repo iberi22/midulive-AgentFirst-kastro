@@ -22,8 +22,9 @@ jobs:
     steps:
       - name: Resolver rama objetivo
         id: target
+        env:
+          BRANCH: ${{ inputs.branch }}
         run: |
-          BRANCH="${{ inputs.branch }}"
           if [ -z "$BRANCH" ]; then
             BRANCH="${GITHUB_REF_NAME}"
           fi
@@ -37,6 +38,8 @@ jobs:
       - name: Formatear
         run: cargo fmt --all
       - name: Commit y push si hay cambios
+        env:
+          BRANCH: ${{ steps.target.outputs.branch }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -44,8 +47,8 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git add -A
             git commit -m "style: cargo fmt (Actions)"
-            git push origin "HEAD:${{ steps.target.outputs.branch }}"
-            echo "Formato aplicado y pusheado a ${{ steps.target.outputs.branch }}"
+            git push origin "HEAD:$BRANCH"
+            echo "Formato aplicado y pusheado a $BRANCH"
           else
             echo "Sin cambios de formato."
           fi

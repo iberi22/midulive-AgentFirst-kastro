@@ -56,7 +56,8 @@ jobs:
           FILTERED=$(printf '%s\n' "$HITS" | grep -v -E 'FAKE|DUMMY|EXAMPLE|TEST_KEY' || true)
           if [ -n "$FILTERED" ]; then
             echo "::error::Posibles secretos detectados en el repositorio:"
-            echo "$FILTERED"
+            # Solo archivo y línea: el log no debe repetir el secreto.
+            printf '%s\n' "$FILTERED" | cut -d: -f1,2
             exit 1
           fi
           echo "Sin secretos detectados."
@@ -85,11 +86,11 @@ jobs:
       # compila los shaders HLSL en tiempo de ejecución desde una ruta que solo existe
       # en el runner (CARGO_MANIFEST_DIR/src/shaders.hlsl) y el .exe no abre fuera de CI.
       - name: Empaquetar artefacto Windows (release; shaders incrustados)
-        if: inputs.package || startsWith(github.ref_name, 'agent/') || github.ref == 'refs/heads/main'
+        if: inputs.package || startsWith(github.ref_name, 'agent/') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: pwsh
         run: ./scripts/package-windows.ps1
       - uses: actions/upload-artifact@v4
-        if: inputs.package || startsWith(github.ref_name, 'agent/') || github.ref == 'refs/heads/main'
+        if: inputs.package || startsWith(github.ref_name, 'agent/') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           name: kastro-windows-x64-${{ github.sha }}
           path: dist/*.zip
