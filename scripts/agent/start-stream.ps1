@@ -18,15 +18,18 @@ if ($result.Code -ne 0 -or $WaitSeconds -le 0) {
 # Un solo objeto JSON en stdout: el último estado leído, tanto si llega a `live` como si no.
 $last = $result.Text
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
-while (($left = ($deadline - (Get-Date)).TotalMilliseconds) -gt 0) {
-    Start-Sleep -Milliseconds ([int][Math]::Min(2000, [Math]::Max(1, $left)))
+while ($true) {
     $status = Invoke-Kastro -Bin $bin -CliArgs @('status', '--json')
-    if ($status.Code -ne 0) { continue }
-    $last = $status.Text
-    if ((Get-Date) -gt $deadline) { break }
-    $dests = ($last | ConvertFrom-Json).data.engine.destinations
-    if (@($dests | Where-Object { $_.state -eq 'live' }).Count -gt 0) {
-        Exit-Kastro -Text $last -Code 0
+    # Una respuesta que llega pasado el plazo no cuenta como éxito.
+    $left = ($deadline - (Get-Date)).TotalMilliseconds
+    if ($status.Code -eq 0) {
+        $last = $status.Text
+        $dests = ($last | ConvertFrom-Json).data.engine.destinations
+        if ($left -ge 0 -and @($dests | Where-Object { $_.state -eq 'live' }).Count -gt 0) {
+            Exit-Kastro -Text $last -Code 0
+        }
     }
+    if ($left -le 0) { break }
+    Start-Sleep -Milliseconds ([int][Math]::Min(2000, [Math]::Max(1, $left)))
 }
 Exit-Kastro -Text $last -Code 124
